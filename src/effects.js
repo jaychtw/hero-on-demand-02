@@ -145,7 +145,11 @@ class Effects{
   }
   c.globalAlpha=1;
   if(g.phase==='pickup'){
-   const b=w.project(0,2.95,max(.18,(3.5-g.age)*6));flare(c,b.x,b.y,101,colors.blue,.65);
+   const b=w.project(0,2.95,max(.18,(3.5-g.age)*6));if(g.pickup==='weapon'){
+    arc(c,b.x,b.y,b.scale*1.75,'#7ceeff96',2,g.t*2,g.t*2+4);
+    arc(c,b.x,b.y,b.scale*1.82,'#ffedb8b0',2,-g.t*2,-g.t*2+3);
+    flare(c,b.x,b.y,155,colors.blue,.17);
+   }else flare(c,b.x,b.y,101,colors.blue,.65);
   }
   if(g.hurt){
    const grad=c.createRadialGradient(640,360,210,640,360,681);

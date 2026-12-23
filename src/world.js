@@ -122,7 +122,7 @@ class World{
   scene.environment=probe();scene.fog=new T.Fog(0xd8b79d,15,110);
   this.hero=window.createHero();scene.add(this.hero.root);
   this.props=window.makeScenery(scene);this.pool={};this.active={};this.foot=shade();
-  this.device=beacon();scene.add(this.device);this.muzzle=vec();this.v=vec();
+  this.device=beacon();scene.add(this.device,this.hero.recoveredGun);this.muzzle=vec();this.v=vec();
  }
  resize(width){
   width=Math.round(width/16)*16;if(this.res===width)return;
@@ -158,7 +158,11 @@ class World{
   const {p,t,zone,phase,hurt,recoil}=game;
   if(zone!==this.zone)this.color(zone);
   const ep=phase==='return',auto=ep&&!game.manual,shake=calm?0:hurt*.083;
-  cam.position.set(p.x*.52+.88+shake*sin(t*80)+(auto?sin(t*1.45)*1.45:0),3.03+(p.y-1.43)*.391+shake*cos(t*74),6.18+(auto?.96+1.3*cos(t*.86):0));
+  // Follow the bank more closely near the rails to keep K clear of the HUD.
+  const followY=3.03+(p.y-1.43)*.391+.19*max(0,p.y-3)-.23*max(0,2.18-p.y);
+  const followX=p.x*.52+.88+.07*Math.sign(p.x)*max(0,Math.abs(p.x)-2);
+  cam.position.set(followX+shake*sin(t*80)+(auto?sin(t*1.45)*1.45:0),
+   followY+shake*cos(t*74),6.18+(auto?.96+1.3*cos(t*.86):0));
   cam.rotation.set(-.056,0,calm?0:-.012*p.vx/8+shake*.23);
   cam.updateMatrixWorld();u.drift.value=cam.position.x*.008;
   u.offsetZ.value=game.distance;u.strobe.value=arcFlash*(calm?.17:.6);
@@ -168,8 +172,14 @@ class World{
   hero.muzzle.getWorldPosition(this.muzzle);
   this.flash.position.copy(this.muzzle);this.flash.color.set(game.arc?0x50cdff:0xff960f);
   this.flash.intensity=calm?0:recoil*4+arcFlash*13;
-  this.shadow(p.x+p.y*.24,.35,.78,.68);
-  device.visible=phase==='pickup'||(ep&&game.age>15);
+  this.shadow(p.x+p.y*.48,-p.y*.52,.66,.92);
+  const weapon=hero.recoveredGun;
+  weapon.visible=phase==='pickup'&&game.pickup==='weapon';
+  if(weapon.visible){
+   weapon.position.set(-.48,3.37+.19*sin(5*t),-max(.14,(3.5-game.age)*6));
+   weapon.rotation.set(-.05,-1.51+.53*sin(t*2.7),.14+.18*cos(t*2),'ZXY');
+  }
+  device.visible=(phase==='pickup'&&!weapon.visible)||(ep&&game.age>15);
   if(device.visible){
    const end=ep?(19-game.age):3.5-game.age;
    device.position.set(0,ep?3.4:2.96,-max(.18,end*(ep?9:6)));

@@ -44,9 +44,10 @@ function hud(c,g,fx,app){
  }
  header('PLAYER 1','玩家 1',22,pad(g.score),zh?123:190);
  header('HI-SCORE','最高分',zh?517:480,pad(max(g.score,app.record())),zh?623:653);
- header('ZONE','區域',zh?1082:1058,pad(g.zone,2),1152);
+ header('ZONE','區域',zh?1004:980,pad(g.zone,2),1074);
  path(c,[346,681,366,663,910,663,930,681,930,720,346,720],co);
- path(c,[346,681,366,663,910,663,930,681],null,'#68d3ff',1.5);
+ c.beginPath();c.moveTo(346,681);c.lineTo(366,663);c.lineTo(910,663);c.lineTo(930,681);
+ c.strokeStyle='#68d3ff';c.lineWidth=1.5;c.stroke();
  c.fillStyle=co;c.fillRect(348,681,580,3);
  c.drawImage(app.portrait,135,0,458,463,372,667,49,49);
  label(c,'× '+g.lives,421,692,27,w);

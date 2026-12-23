@@ -41,11 +41,12 @@ function write(key,v){try{localStorage.setItem('hod02.'+key,JSON.stringify(v))}c
 class Cabinet{
  constructor(){
   this.host=$('cabinet');this.panel=$('panel');this.c=$('ui').getContext('2d');this.portrait=$('portrait');
-  this.keys=new Set();this.input={};this.prevPad={};this.game=null;this.audio=new Synth();
+  this.keys=new Set();this.prevPad={};this.game=null;this.audio=new Synth();
   this.zh=read('zh',false);this.arcade=read('arcade',false);this.calm=read('calm',matchMedia('(prefers-reduced-motion: reduce)').matches);
   this.inverted=read('inverted',false);this.sound=read('sound',true);this.audio.enabled=this.sound;
+  this.mirrorOff=read('mirrorOff',false);
   this.touch=navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches;
-  this.leaders=read('leaders',[[],[]]);this.frameTime=0;this.slow=0;this.debt=0;this.ceiling=1600;
+  this.leaders=read('leaders',[[],[]]);this.slow=0;this.debt=0;this.ceiling=1600;
   this.inputs();this.show('title');$('load').hidden=true;
   requestAnimationFrame(t=>this.tick(t));
  }

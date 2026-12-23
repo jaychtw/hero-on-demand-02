@@ -357,6 +357,10 @@ window.createHero=function createHero(){
     for(let j=0;j<paints.length;j++) if(j!==2)paints[j].emissive.setRGB(.32*hit,.033*hit,.012*hit);
   }
   update(0);
-  return {root,muzzle,update};
+  const recoveredGun=gun.clone();
+  recoveredGun.children[gun.children.indexOf(plasma)].visible=false;
+  recoveredGun.children[gun.children.indexOf(arcGun)].visible=true;
+  recoveredGun.scale.setScalar(3.36);
+  return {root,muzzle,update,recoveredGun};
 };
 })(window.THREE);

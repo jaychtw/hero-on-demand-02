@@ -1,4 +1,4 @@
-// Node 22+. CHROME_PATH overrides the browser. CAPTURE_DIR enables PNGs.
+// Node 22+. CHROME_PATH overrides the browser. CAPTURE_DIR enables JPEGs.
 const fs = require('node:fs');
 const {join} = require('node:path');
 const {tmpdir} = require('node:os');
@@ -88,7 +88,7 @@ async function main() {
       const {data}=await send('Page.captureScreenshot',{format:'jpeg',quality:87});
       fs.writeFileSync(join(dir,name+'.jpg'),Buffer.from(data,'base64'));
       if(process.env.PREVIEW_FRAMES) {
-        const preview=await send('Page.captureScreenshot',{format:'jpeg',quality:74,clip:{x:0,y:0,width:1280,height:720,scale:.8}});
+        const preview=await send('Page.captureScreenshot',{format:'jpeg',quality:74,clip:{x:0,y:0,width:name==='phone'?844:1280,height:name==='phone'?390:720,scale:.8}});
         for(const line of preview.data.match(/.{1,4000}/g)) console.log('IMG_'+name+' '+line);
       }
     }
@@ -112,6 +112,11 @@ async function main() {
     await tapButton('lang');await wait(120);await capture('chinese');await tapButton('lang');
     await tapButton('help');await capture('how');await tapButton('back');
     await tapButton('start');await button('skip');await wait(180);await capture('opening');
+    await tapButton('lang');await wait(180);await capture('briefTC');
+    assert.equal(await read('document.documentElement.lang'),'zh-Hant');
+    assert.ok(await read('document.querySelector(".dialogue p").textContent.includes("次元跳躍引擎")'));
+    assert.ok(await read('document.fonts.check("20px FlightTC","繁中")'));
+    await tapButton('lang');
     await press('Enter',13);assert.equal(await read('cabinet.line'),1);
     await tapButton('skip');await button('pause');
     await until('audio',()=>read('cabinet.audio.ctx?.state==="running"'));
@@ -135,11 +140,18 @@ async function main() {
         })()`));
         await wait(350);await capture('zone'+z);
       }
+      await read('(()=>{const c=cabinet,g=c.game=new Flight();g.enter(2);g.retrieve("weapon");c.fx=new Effects();c.events();for(let i=0;i<178;i++)g.step(1/60);c.draw();return true})()');
+      await wait(250);await capture('weapon');
       await read('cabinet.say("weapon");cabinet.tick(5000);true');await tapButton('skip');
       assert.equal(await read('cabinet.game.arc'),true);
       await read('cabinet.say("drive");cabinet.tick(5300);true');await tapButton('skip');
       await tapButton('auto');await button('takeover');await tapButton('takeover');
       assert.equal(await read('cabinet.game.manual'),true);
+      await read('(()=>{const c=cabinet,g=c.game;for(let i=0;i<220;i++)g.step(1/60,{x:-.3,y:.2});c.events();c.draw();return true})()');
+      await wait(250);await capture('extraction');
+      await read('(()=>{const c=cabinet,g=c.game;for(let i=0;i<930;i++)g.step(1/60);c.events();c.tick(6000);return true})()');
+      await tapButton('skip');await button('again');
+      assert.equal(await read('cabinet.state'),'win');
       console.log('OK: palette changes, weapon, lightning, guardian and manual takeover');
     }
     await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
