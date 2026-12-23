@@ -106,7 +106,7 @@ class Cabinet{
     [t('FIRE','射擊'),t('Hold Space, J, X, mouse, A / RT or the lightning button.','按住空白鍵、J、X、滑鼠左鍵、A／RT 或閃電鍵。')],
     [t('LOCK ON','鎖定'),t('Steer toward a target. A gold reticle confirms lock.','對準目標飛行，準星轉為金色即代表鎖定。')],
     [t('DODGE','迴避'),t('Weave across the lane. Fly high to clear marked pillars.','左右穿梭閃避，飛到高處越過有警示的石柱。')],
-    [t('ARC BLASTER','電弧槍'),t('One hit chains to all enemies. Watch the recharge line.','命中即連鎖攻擊全場敵人。注意武器下方的充能條。')],
+    [t('ARC BLASTER','電弧槍'),t('Hold fire. Lightning chains as soon as you lock on.','按住射擊，鎖定後自動連鎖攻擊。注意充能條。')],
     [t('GUARDIAN','守護者'),t('Break four marked plates, then fire when the core opens.','擊破四片有標記的裝甲，等核心開啟再射擊。')],
     [t('PAUSE','暫停'),t('Esc / P / Start    ·    M sound    ·    L language    ·    F fullscreen','Esc／P／Start　·　M 音效　·　L 語言　·　F 全螢幕')]];
    html=page(t('HOW TO PLAY','操作說明'),'<section>'+rows.map(([a,d])=>'<b>'+a+'</b><span>'+d+'</span>').join('')+'</section><p>'+
@@ -272,7 +272,9 @@ class Cabinet{
    x=clamp((d.gx-this.game.p.x)*1.7);y=clamp((d.gy-this.game.p.y)*2.1);
   }
   const len=max(1,Math.hypot(x,y)),fire=this.fireId!=null||q.fire||has('KeyJ','Space')||this.keys.has('KeyX');
-  if($('stick'))$('stick').firstElementChild.style.transform='translate('+x*69+'%,'+-y*69+'%)';
+  // The knob follows the finger even when pitch is inverted.
+  const stick=$('stick');
+  if(stick)stick.firstElementChild.style.transform='translate('+this.stickX*69+'%,'+-this.stickY*69+'%)';
   $('fire')?.classList.toggle('down',!!fire);
   const tap=this.tap;this.tap=false;return {x:x/len,y:y/len,fire,tap};
  }

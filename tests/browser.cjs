@@ -193,9 +193,29 @@ async function main() {
     await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:140,y:260},{id:2,x:720,y:310}]});
     await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:195,y:215},{id:2,x:720,y:310}]});
     await until('multi-touch',()=>read('cabinet.game.p.x>-.5&&cabinet.game.p.y>2.7&&cabinet.game.shots>0'));
+    const knobY=()=>read(`(()=>{
+      const center=el=>{const r=el.getBoundingClientRect();return r.top+r.height/2};
+      const stick=document.getElementById('stick');
+      return center(stick.firstElementChild)-center(stick);
+    })()`);
+    assert.ok(await knobY() < -1,'Standard pitch should show the upward drag');
     await capture('phone');
     await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     console.log('OK: phone thumbstick plus held fire');
+    await tapButton('pause');await tapButton('settings');await tapButton('inverted');
+    await tapButton('back');await tapButton('resume');
+    assert.equal(await read('cabinet.inverted'),true);
+    const drag=(type,y)=>send('Input.dispatchTouchEvent',{type,touchPoints:[{id:1,x:140,y}]});
+    await drag('touchStart',260);
+    await drag('touchMove',215);
+    await until('inverted descent',()=>read('cabinet.game.p.vy < -1'));
+    assert.ok(await knobY() < -1,'Dragging up should move the knob up during descent');
+    await drag('touchMove',305);
+    await until('inverted climb',()=>read('cabinet.game.p.vy > 1'));
+    assert.ok(await knobY() > 1,'Dragging down should move the knob down during ascent');
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await until('stick centered',async()=>Math.abs(await knobY())<1);
+    console.log('OK: inverted pitch reverses flight while the knob tracks the finger');
     assert.deepEqual(errors,[]);
   } finally {
     ws?.close();

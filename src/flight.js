@@ -179,12 +179,18 @@ class Flight {
   const pts=e.pts*(1+Math.floor(this.combo/4));this.score+=pts;this.emit('burst',{e,pts});
  }
  shoot(){
+  // Keep a held trigger (or a brief buffered tap) ready until the Arc has a lock.
+  if(this.arc&&!this.lock)return;
+  this.fireWait=0;
   const p=this.p;this.shots++;this.recoil=1;this.cd=this.arc?(this.arcade?1.17:.94):.121;
   this.emit(this.arc?'arc':'shot');
-  if(this.arc && this.lock){
-   const list=[this.lock,...this.enemies.filter(e=>e!==this.lock&&e.kind!=='pillar'&&!e.dead&&e.d>0&&(e.kind!=='segment'||e.armor))];
+  if(this.arc){
+   // A direct shot can ping a closed core. Secondary arcs need a damageable target.
+   const list=[this.lock,...this.enemies.filter(e=>
+    e!==this.lock&&!e.dead&&e.d>0&&e.kind!=='pillar'&&
+    (e.kind!=='segment'||e.armor)&&(e.kind!=='boss'||this.open))];
    this.emit('chain',{list});this.chains++;this.bestChain=max(this.bestChain,list.length);
-   for(const e of list)this.hit(e,e.kind==='segment'?2:e.kind==='boss'?5:5);
+   for(const e of list)this.hit(e,e.kind==='segment'?2:5);
   }else{
    // A launch is sampled once, even when a browser frame spans several ticks.
    // Tests without the character rig use the neutral pose.
@@ -247,7 +253,7 @@ class Flight {
   if(this.phase==='dead')return;
   this.updateShots(dt);this.acquire();
   if(input.fire||input.tap)this.fireWait=.13;
-  if(!this.cd&&this.fireWait>0){this.shoot();this.fireWait=0}
+  if(!this.cd&&this.fireWait>0)this.shoot();
   if(this.boss?.dead){this.retrieve('drive');this.boss=null;return}
   if(this.phase==='fly'&&this.age>duration[this.zone]){
    if(this.zone===4)this.guardian();

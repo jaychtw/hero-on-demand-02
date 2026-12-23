@@ -21,13 +21,13 @@ Open `index.html` with its sibling folders intact in a WebGL-capable desktop bro
 | Take over the ride home | T | A | Take control |
 | Sound, language, fullscreen | M, L, F | Menu | On-screen buttons |
 
-Flight is automatic along the route. Steer toward an enemy to bring up a gold lock reticle, then hold fire. Skim over the warning pillars at maximum altitude or dodge sideways. In the second half, the arc blaster links the entire formation. Watch the blue line below the weapon as it recharges. At the guardian, remove the four marked plates and discharge into the open core.
+Flight is automatic along the route. Steer toward an enemy to bring up a gold lock reticle, then hold fire. Skim over the warning pillars at maximum altitude or dodge sideways. In the second half, hold fire and the Arc Blaster will keep its charge until it locks onto a target. Lightning then chains through the formation. Watch the blue line below the weapon as it recharges. At the guardian, remove the four marked plates and discharge into the open core.
 
 Casual gives you five lives and lets you continue with your score. Arcade gives you three lives, more enemies, faster volleys, and no continues. The five highest scores for each mode are stored locally where browser storage is available. Use the settings button for inverted pitch, reduced flashes and motion, or to turn off live reflections. Landscape is recommended on phones. Gamepad and fullscreen availability depend on browser support.
 
 ## 繁體中文
 
-開啟遊戲後按「繁中」即可切換語言。用方向鍵或 WASD 飛行，準星變成金色時按住空白鍵、X 或 J 連射。手機建議橫向遊玩，左手拖曳控制飛行，右手按住閃電鍵射擊。遇到警示石柱就往側邊閃，或拉到最高處飛過去。取得電弧槍後，一次命中即可連鎖攻擊全場敵人。打破守護者的四片裝甲，趁核心開啟時攻擊。回收引擎後可自動返航，也能自行接手飛行。
+開啟遊戲後按「繁中」即可切換語言。用方向鍵或 WASD 飛行，準星變成金色時按住空白鍵、X 或 J 連射。手機建議橫向遊玩，左手拖曳控制飛行，右手按住閃電鍵射擊。遇到警示石柱就往側邊閃，或拉到最高處飛過去。取得電弧槍後，按住射擊鍵即可在鎖定目標時自動發動連鎖攻擊。尚未鎖定時不會消耗電量。打破守護者的四片裝甲，趁核心開啟時攻擊。回收引擎後可自動返航，也能自行接手飛行。
 
 ## Development
 

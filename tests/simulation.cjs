@@ -71,6 +71,56 @@ for (const arcade of [false, true]) {
     t.diagnostic(`${flight.t.toFixed(1)}s, ${flight.frags} kills, best chain ×${flight.bestChain}, ${flight.lives} lives, ${flight.score} points`);
   });
 
+  test(mode + ' • Arc waits for lock, releases on held fire and forgets old taps', () => {
+    for (const held of [false,true]) {
+      const f=new Flight(arcade);
+      f.enter(3);
+      f.enemies=[];
+      f.add('pillar',f.p.x,2.35,42,0);
+      for(let i=0;i<15;i++) f.step(dt,{fire:held,tap:i===0});
+      assert.equal(f.lock,null);
+      assert.equal(f.shots,0);
+      assert.equal(f.bolts.length,0);
+      assert.equal(f.cd,0);
+      assert.ok(!f.events.some(e=>e.type==='arc'));
+      const target=f.add('walker',f.p.x,1.52,30);
+      const hp=target.hp;
+      f.step(dt,{fire:held});
+      assert.equal(f.lock,target);
+      assert.equal(f.chains,held?1:0);
+      assert.equal(target.hp,hp-(held?5:0));
+      assert.equal(f.cd>0,held);
+    }
+  });
+
+  test(mode + ' • armor chains skip the core but direct fire still tests its shield', () => {
+    const f=new Flight(arcade);
+    f.enter(4);
+    f.guardian();
+    const plates=f.plates.filter(e=>e.armor);
+    f.step(dt,{fire:true});
+    const chain=f.events.find(e=>e.type==='chain');
+    assert.ok(plates.includes(f.lock));
+    assert.equal(chain.list.length,4);
+    assert.ok(plates.every(p=>chain.list.includes(p)));
+    assert.equal(f.bestChain,4);
+    assert.ok(!f.events.some(e=>e.type==='shield'));
+    assert.equal(f.boss.hp,f.boss.max);
+
+    // Finish the plates, then fire once in each core phase.
+    for(const p of plates) f.hit(p,p.hp);
+    for(let i=0;i<240;i++) f.step(dt);
+    f.events.length=0;
+    f.step(dt,{tap:true});
+    assert.equal(f.lock,f.boss);
+    assert.ok(f.events.some(e=>e.type==='shield' && e.e===f.boss));
+    assert.equal(f.boss.hp,f.boss.max);
+    for(let i=0;i<150;i++) f.step(dt);
+    f.step(dt,{tap:true});
+    assert.ok(f.open);
+    assert.equal(f.boss.hp,f.boss.max-5);
+  });
+
   test(mode + ' • defeat freezes the world and enforces the continue rule', () => {
     const f = new Flight(arcade);
     for(let tick=0; tick<60*200 && f.phase!=='dead'; tick++) {
@@ -97,6 +147,15 @@ for (const arcade of [false, true]) {
     }
   });
 }
+
+test('Plasma still fires without a target lock', () => {
+  const f=new Flight();
+  f.enemies=[];
+  f.step(dt,{tap:true});
+  assert.equal(f.lock,null);
+  assert.equal(f.bolts.length,1);
+  assert.ok(f.cd>0);
+});
 
 test('Plasma has travel time and hits one target per bolt', () => {
   const f = new Flight();
