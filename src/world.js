@@ -122,7 +122,7 @@ class World{
   scene.environment=probe();scene.fog=new T.Fog(0xd8b79d,15,110);
   this.hero=window.createHero();scene.add(this.hero.root);
   this.props=window.makeScenery(scene);this.pool={};this.active={};this.foot=shade();
-  this.device=beacon();scene.add(this.device,this.hero.recoveredGun);this.muzzle=vec();this.v=vec();
+  this.pickupCenter=vec();this.device=beacon();scene.add(this.device,this.hero.recoveredGun);this.muzzle=vec();this.v=vec();
  }
  resize(width){
   width=Math.round(width/16)*16;if(this.res===width)return;
@@ -173,17 +173,24 @@ class World{
   this.flash.position.copy(this.muzzle);this.flash.color.set(game.arc?0x50cdff:0xff960f);
   this.flash.intensity=calm?0:recoil*4+arcFlash*13;
   this.shadow(p.x+p.y*.48,-p.y*.52,.66,.92);
-  const weapon=hero.recoveredGun;
+  const weapon=hero.recoveredGun,collect=T.MathUtils.smoothstep(game.age,3.02,3.5);
   weapon.visible=phase==='pickup'&&game.pickup==='weapon';
   if(weapon.visible){
-   weapon.position.set(-.48,3.37+.19*sin(5*t),-max(.14,(3.5-game.age)*6));
+   // Present the recovered weapon clear of K, then pull it into his firing hand.
+   weapon.position.set(1.92,4.04+.19*sin(5*t),-max(2.7,(3.5-game.age)*6)).lerp(this.muzzle,collect);
+   weapon.scale.setScalar(3.36*(1-collect));
    weapon.rotation.set(-.05,-1.51+.53*sin(t*2.7),.14+.18*cos(t*2),'ZXY');
+   weapon.localToWorld(this.pickupCenter.set(0,0,-.2));
   }
   device.visible=(phase==='pickup'&&!weapon.visible)||(ep&&game.age>15);
   if(device.visible){
    const end=ep?(19-game.age):3.5-game.age;
-   device.position.set(0,ep?3.4:2.96,-max(.18,end*(ep?9:6)));
-   device.scale.setScalar(ep?4:1);device.children.forEach((v,i)=>{v.rotation.z=t*(i+1);v.rotation.y=sin(t*(i+1))*(ep?.11:1)});
+   if(ep)device.position.set(0,3.4,-max(.18,end*9));
+   else{
+    device.position.set(2.23,4.11,-max(2.7,end*6)).lerp(this.muzzle,collect);
+    this.pickupCenter.copy(device.position);
+   }
+   device.scale.setScalar(ep?4:1-collect);device.children.forEach((v,i)=>{v.rotation.z=t*(i+1);v.rotation.y=sin(t*(i+1))*(ep?.11:1)});
   }
   for(const e of game.enemies){
    const {kind:k,x,y,d,r,tilt}=e;if(e.dead||d< -2.5)continue;

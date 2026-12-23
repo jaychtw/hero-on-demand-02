@@ -360,7 +360,6 @@ window.createHero=function createHero(){
   const recoveredGun=gun.clone();
   recoveredGun.children[gun.children.indexOf(plasma)].visible=false;
   recoveredGun.children[gun.children.indexOf(arcGun)].visible=true;
-  recoveredGun.scale.setScalar(3.36);
   return {root,muzzle,update,recoveredGun};
 };
 })(window.THREE);

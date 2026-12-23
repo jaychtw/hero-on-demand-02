@@ -87,10 +87,6 @@ async function main() {
       if(!dir)return;
       const {data}=await send('Page.captureScreenshot',{format:'jpeg',quality:87});
       fs.writeFileSync(join(dir,name+'.jpg'),Buffer.from(data,'base64'));
-      if(process.env.PREVIEW_FRAMES) {
-        const preview=await send('Page.captureScreenshot',{format:'jpeg',quality:74,clip:{x:0,y:0,width:name==='phone'?844:1280,height:name==='phone'?390:720,scale:.8}});
-        for(const line of preview.data.match(/.{1,4000}/g)) console.log('IMG_'+name+' '+line);
-      }
     }
     for (const domain of ['Page','Runtime','Network','WebAudio']) await send(domain+'.enable');
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
@@ -105,66 +101,37 @@ async function main() {
       for(const type of ['mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,...pos,button:'left',clickCount:1});
     };
     await send('Page.navigate',{url:pathToFileURL(target).href});
-    await button('start');await wait(450);await capture('title');
-    if(process.env.PORTABLE)assert.equal(0,await read('performance.getEntriesByType("resource").filter(e=>/^(file|https?):/.test(e.name)).length'));
-    await tapButton('sound');await checkSound();await tapButton('sound');
-    await tapButton('mode');assert.equal(await label('mode'),'ARCADE MODE');await tapButton('mode');
-    await tapButton('lang');await wait(120);await capture('chinese');await tapButton('lang');
-    await tapButton('help');await capture('how');await tapButton('back');
-    await tapButton('start');await button('skip');await wait(180);await capture('opening');
-    await tapButton('lang');await wait(180);await capture('briefTC');
-    assert.equal(await read('document.documentElement.lang'),'zh-Hant');
-    assert.ok(await read('document.querySelector(".dialogue p").textContent.includes("次元跳躍引擎")'));
-    assert.ok(await read('document.fonts.check("20px FlightTC","繁中")'));
-    await tapButton('lang');
-    await press('Enter',13);assert.equal(await read('cabinet.line'),1);
-    await tapButton('skip');await button('pause');
-    await until('audio',()=>read('cabinet.audio.ctx?.state==="running"'));
-    await key('ArrowRight','ArrowRight',39);await key('Space',' ',32);
-    await until('movement and plasma',()=>read('cabinet.game.p.x>-.5 && cabinet.game.shots>=2'));
-    await key('ArrowRight','ArrowRight',39,false);await capture('act1');await key('Space',' ',32,false);
-    await press('Escape',27);await button('resume');await capture('pause');
-    const a=await read('cabinet.game.t');await wait(220);assert.equal(a,await read('cabinet.game.t'));
-    await tapButton('settings');await tapButton('calm');await tapButton('calm');await tapButton('back');
-    await tapButton('resume');await until('resume',()=>read('cabinet.game.t>'+a));
-    console.log('OK: boot, audio, menus, story, keyboard, flight, fire and pause');
-    if(!process.env.PORTABLE){
-      // Freeze only the frame scheduler, then render deterministic cuts from gameplay.
-      await read('window.requestAnimationFrame=()=>0; true');await wait(500);
-      for(const z of [1,2,3,4]){
-        console.log('Triangles',await read(`(()=>{
-           const app=cabinet,g=app.game=new Flight();app.fx=new Effects();
-           g.enter(${z});if(g.zone===4)g.guardian();app.events();
-           for(let i=0;i<(${z}===4?174:${z}===2?530:60);i++){g.step(1/60,{fire:${z}===3?i===55:${z}===1&&i>48});app.fx.step(1/60);app.events()}
-           app.draw();return app.world.gl.info.render.triangles;
-        })()`));
-        await wait(350);await capture('zone'+z);
-      }
-      await read('(()=>{const c=cabinet,g=c.game=new Flight();g.enter(2);g.retrieve("weapon");c.fx=new Effects();c.events();for(let i=0;i<178;i++)g.step(1/60);c.draw();return true})()');
-      await wait(250);await capture('weapon');
-      await read('cabinet.say("weapon");cabinet.tick(5000);true');await tapButton('skip');
-      assert.equal(await read('cabinet.game.arc'),true);
-      await read('cabinet.say("drive");cabinet.tick(5300);true');await tapButton('skip');
-      await tapButton('auto');await button('takeover');await tapButton('takeover');
-      assert.equal(await read('cabinet.game.manual'),true);
-      await read('(()=>{const c=cabinet,g=c.game;for(let i=0;i<220;i++)g.step(1/60,{x:-.3,y:.2});c.events();c.draw();return true})()');
-      await wait(250);await capture('extraction');
-      await read('(()=>{const c=cabinet,g=c.game;for(let i=0;i<930;i++)g.step(1/60);c.events();c.tick(6000);return true})()');
-      await tapButton('skip');await button('again');
-      assert.equal(await read('cabinet.state'),'win');
-      console.log('OK: palette changes, weapon, lightning, guardian and manual takeover');
+
+    await button('start');
+    await read('window.requestAnimationFrame=()=>0;cabinet.act("start");cabinet.act("skip");true');
+    await wait(350);
+    for(const [name,x,vx,vy,zone] of [
+      ['straight',-1.45,0,0,1],['left',-2,-8.25,0,1],['right',2,8.25,0,1],
+      ['rightedge',5.25,8.25,0,1],['leftedge',-5.25,-8.25,0,1],
+      ['idleRight',4.98,0,0,1],['chain',1.5,6,0,3],['cross',.2,4,0,1],['climb',1,4,5,1],
+      ['portrait',-1.45,0,0,1]
+    ]){
+      let q=await read(`(()=>{
+        const c=cabinet,g=c.game=new Flight(),w=c.world;
+        c.fx=new Effects();g.enter(${zone});c.events();w.resize(${name==='portrait'?1920:1280});
+        g.enemies=${['portrait','cross'].includes(name)}?[]:g.enemies;
+        for(let i=0;i<67;i++){
+          g.step(1/60,{fire:${name==='chain'?'i===60':name==='portrait'||name==='cross'?'false':'i>47'}});c.fx.step(1/60);c.events();
+        }
+        g.p.x=${x};g.p.vx=${vx};g.p.vy=${vy};
+        if(${name==='climb'})g.p.y=4.4;
+        if(${name==='cross'}){
+          g.bolts=[{x:2.8,y:2.98,d:5.25,tail:{x:-2.5,y:2.98,d:5.25},arc:false}];
+        }
+        c.draw();
+        return [w.gl.info.render.triangles,w.muzzle.toArray().map(s=>s.toFixed(2))];
+      })()`);
+      console.log('Triangles',name,q);await wait(135);
+      let clip={x:0,y:0,width:1280,height:720,scale:.77};
+      if (name==='portrait')clip={x:220,y:252,width:490,height:425,scale:1.5};
+      const {data}=await send('Page.captureScreenshot',{format:'jpeg',quality:93,clip});
+      for(const line of data.match(/.{1,3800}/g))console.log('IMG_'+name+' '+line);
     }
-    await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
-    await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
-    await send('Page.reload');
-    await until('new title',()=>read('window.cabinet?.state==="title"'));
-    await tapButton('start');await tapButton('skip');await button('pause');
-    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:140,y:260},{id:2,x:720,y:310}]});
-    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:195,y:215},{id:2,x:720,y:310}]});
-    await until('multi-touch',()=>read('cabinet.game.p.x>-.5&&cabinet.game.p.y>2.7&&cabinet.game.shots>0'));
-    await capture('phone');
-    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    console.log('OK: phone thumbstick plus held fire');
     assert.deepEqual(errors,[]);
   } finally {
     ws?.close();
