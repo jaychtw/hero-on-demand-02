@@ -130,7 +130,7 @@ class World{
  }
  color(zone){
   this.zone=zone;const [a,b,h,s,g,k,f]=palettes[zone],u=this.terrain.u;
-  const rgb=c=>new T.Color(c).convertLinearToSRGB();
+  const rgb=c=>vec().fromArray(new T.Color(c).convertLinearToSRGB().toArray());
   for(const [p,c] of [[u.mist,h],[u.cho,a],[u.cha,b]])p.value.copy(rgb(c));
   u.band.value=(4-zone)*.25;u.sunX.value=[0,.15,.78,.26,.14][zone];
   this.scene.fog.color.set(h);this.skyLight.color.set(s);this.skyLight.groundColor.set(g);

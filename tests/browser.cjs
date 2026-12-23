@@ -97,7 +97,7 @@ async function main() {
     let target=join(__dirname,'..','index.html');
     await send('Page.navigate',{url:pathToFileURL(target).href});
     await until('init',()=>read('typeof go==="function"'));
-    for(let z of [1,3,4]){
+    for(let z of [1,2,3,4]){
       console.log('Triangles',await read('go('+z+')'));
       await wait(500);await capture('zone'+z);
     }
