@@ -95,12 +95,64 @@ async function main() {
     for (const domain of ['Page','Runtime','Network','WebAudio']) await send(domain+'.enable');
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
     let target=join(__dirname,'..','index.html');
-    await send('Page.navigate',{url:pathToFileURL(target).href});
-    await until('init',()=>read('typeof go==="function"'));
-    for(let z of [1,2,3,4]){
-      console.log('Triangles',await read('go('+z+')'));
-      await wait(500);await capture('zone'+z);
+    if(process.env.PORTABLE){
+      target=join(profile,'Hero on Demand (2).html');
+      fs.copyFileSync(join(__dirname,'../dist/Hero-on-Demand-02.html'),target);
+      await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     }
+    const tapButton=async(name)=>{
+      const pos=await button(name);
+      for(const type of ['mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,...pos,button:'left',clickCount:1});
+    };
+    await send('Page.navigate',{url:pathToFileURL(target).href});
+    await button('start');await wait(450);await capture('title');
+    if(process.env.PORTABLE)assert.equal(0,await read('performance.getEntriesByType("resource").filter(e=>/^(file|https?):/.test(e.name)).length'));
+    await tapButton('sound');await checkSound();await tapButton('sound');
+    await tapButton('mode');assert.equal(await label('mode'),'ARCADE MODE');await tapButton('mode');
+    await tapButton('lang');await wait(120);await capture('chinese');await tapButton('lang');
+    await tapButton('help');await capture('how');await tapButton('back');
+    await tapButton('start');await button('skip');await wait(180);await capture('opening');
+    await press('Enter',13);assert.equal(await read('cabinet.line'),1);
+    await tapButton('skip');await button('pause');
+    await until('audio',()=>read('cabinet.audio.ctx?.state==="running"'));
+    await key('ArrowRight','ArrowRight',39);await key('Space',' ',32);
+    await until('movement and plasma',()=>read('cabinet.game.p.x>-.5 && cabinet.game.shots>=2'));
+    await key('ArrowRight','ArrowRight',39,false);await capture('act1');await key('Space',' ',32,false);
+    await press('Escape',27);await button('resume');await capture('pause');
+    const a=await read('cabinet.game.t');await wait(220);assert.equal(a,await read('cabinet.game.t'));
+    await tapButton('settings');await tapButton('calm');await tapButton('calm');await tapButton('back');
+    await tapButton('resume');await until('resume',()=>read('cabinet.game.t>'+a));
+    console.log('OK: boot, audio, menus, story, keyboard, flight, fire and pause');
+    if(!process.env.PORTABLE){
+      // Freeze only the frame scheduler, then render deterministic cuts from gameplay.
+      await read('window.requestAnimationFrame=()=>0; true');await wait(500);
+      for(const z of [1,2,3,4]){
+        console.log('Triangles',await read(`(()=>{
+           const app=cabinet,g=app.game=new Flight();app.fx=new Effects();
+           g.enter(${z});if(g.zone===4)g.guardian();app.events();
+           for(let i=0;i<(${z}===4?174:${z}===2?530:60);i++){g.step(1/60,{fire:${z}===3?i===55:${z}===1&&i>48});app.fx.step(1/60);app.events()}
+           app.draw();return app.world.gl.info.render.triangles;
+        })()`));
+        await wait(350);await capture('zone'+z);
+      }
+      await read('cabinet.say("weapon");cabinet.tick(5000);true');await tapButton('skip');
+      assert.equal(await read('cabinet.game.arc'),true);
+      await read('cabinet.say("drive");cabinet.tick(5300);true');await tapButton('skip');
+      await tapButton('auto');await button('takeover');await tapButton('takeover');
+      assert.equal(await read('cabinet.game.manual'),true);
+      console.log('OK: palette changes, weapon, lightning, guardian and manual takeover');
+    }
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+    await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
+    await send('Page.reload');
+    await until('new title',()=>read('window.cabinet?.state==="title"'));
+    await tapButton('start');await tapButton('skip');await button('pause');
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:140,y:260},{id:2,x:720,y:310}]});
+    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:195,y:215},{id:2,x:720,y:310}]});
+    await until('multi-touch',()=>read('cabinet.game.p.x>-.5&&cabinet.game.p.y>2.7&&cabinet.game.shots>0'));
+    await capture('phone');
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    console.log('OK: phone thumbstick plus held fire');
     assert.deepEqual(errors,[]);
   } finally {
     ws?.close();

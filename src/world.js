@@ -26,8 +26,8 @@ uniform sampler2D atlas;
 uniform float band, drift;
 uniform vec3 mist;
 vec3 skyAt(vec2 uv){
- vec2 q=vec2(clamp(.5+(uv.x-.5)*.93+drift,.005,.995),clamp((uv.y-.416)*1.78,0.,1.));
- return mix(mist,texture2D(atlas,vec2(q.x,band+.005+.237*q.y)).rgb,smoothstep(0.,.095,uv.y-.388));
+ vec2 q=vec2(clamp(.5+(uv.x-.5)*.93+drift,.005,.995),clamp((uv.y-.55)*2.26,0.,1.));
+ return mix(mist,texture2D(atlas,vec2(q.x,band+.005+.237*q.y)).rgb,smoothstep(.54,.66,uv.y));
 }`;
 function plane(scene,skyTex,rt){
  const u={atlas:{value:skyTex},band:{value:0},drift:{value:0},mist:{value:vec()},cho:{value:vec()},cha:{value:vec()},
@@ -66,8 +66,8 @@ function plane(scene,skyTex,rt){
   c=mix(c,mix(c*.47,vec3(1.),.11),nail*(1.-smoothstep(.001,.007,border)));
   c+=vec3(.26,.21,.15)*nail*smoothstep(.003,.008,border)*(1.-smoothstep(.008,.015,border));
   vec2 disturb=(chips.gb*.016+grit.gb*.011+mineral*.009)*nail;
-  vec2 st=vec2(uv.x,.89-uv.y)+disturb;
-  vec3 env=skyAt(st+vec2(0.,.12));
+  vec2 st=vec2(uv.x,1.03-uv.y)+disturb;
+  vec3 env=skyAt(st+vec2(0.,.04));
   if(useMirror>.5){
     vec4 refl=texture2D(glass,vec2(uv.x,1.-uv.y)+disturb*.6);
     env=mix(env,sqrt(max(vec3(0.),refl.rgb)),refl.a*.92);
@@ -115,7 +115,7 @@ class World{
   this.res=0;this.resize(1280);this.frame=0;this.reflecting=true;
   const tex=new T.Texture(atlas);tex.needsUpdate=true;
   this.terrain=plane(scene,tex,this.reflect);
-  this.skyLight=new T.HemisphereLight(0xffffff,0xffffcc,1.68);this.key=new T.DirectionalLight(0xffffff,2.36);
+  this.skyLight=new T.HemisphereLight(0xffffff,0xffffcc,1.51);this.key=new T.DirectionalLight(0xffffff,2.36);
   this.edge=new T.DirectionalLight(0xbbeeff,1.9);this.edge.position.set(5,2,-8);
   this.fill=new T.DirectionalLight(0xfff3e9,1.27);this.fill.position.set(-3,6,5);
   this.flash=new T.PointLight(0xffc650,0,12,1.5);scene.add(this.skyLight,this.key,this.edge,this.fill,this.flash);
@@ -135,7 +135,7 @@ class World{
   u.band.value=(4-zone)*.25;u.sunX.value=[0,.15,.78,.26,.14][zone];
   this.scene.fog.color.set(h);this.skyLight.color.set(s);this.skyLight.groundColor.set(g);
   this.key.color.set(k);this.key.position.set(zone===2?9:-9,13,-5);this.edge.color.set(f);
-  this.fill.intensity=zone<3?1.16:.79;
+  this.fill.intensity=zone<3?1.04:.79;
  }
  lease(name){
   const set=this.pool[name]||(this.pool[name]=[]),i=this.active[name]||0;
@@ -161,7 +161,7 @@ class World{
   cam.position.set(p.x*.52+.88+shake*sin(t*80)+(auto?sin(t*1.45)*1.45:0),3.03+(p.y-1.43)*.391+shake*cos(t*74),6.18+(auto?.96+1.3*cos(t*.86):0));
   cam.rotation.set(-.056,0,calm?0:-.012*p.vx/8+shake*.23);
   cam.updateMatrixWorld();u.drift.value=cam.position.x*.008;
-  u.offsetZ.value=game.distance%472;u.strobe.value=arcFlash*(calm?.17:.6);
+  u.offsetZ.value=game.distance;u.strobe.value=arcFlash*(calm?.17:.6);
   u.res.value.set(this.res,this.res*9/16);
   this.props.update(zone,game.distance,t);this.active={};
   hero.root.position.set(p.x,p.y,0);hero.update(t,p.vx/8.25,p.vy/6.42,recoil,hurt,game.arc,ep);

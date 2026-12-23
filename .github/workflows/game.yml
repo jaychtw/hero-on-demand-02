@@ -14,14 +14,37 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/simulation.cjs
+      - run: node tools/build.cjs
       - name: Render reference frames
         run: node tests/browser.cjs
         env:
           CAPTURE_DIR: captures
           PREVIEW_FRAMES: yes
+      - name: Test standalone offline
+        run: node tests/browser.cjs
+        env:
+          PORTABLE: yes
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Hero-on-Demand-02
+          path: dist/Hero-on-Demand-02.html
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: game-frames
           path: captures/*.jpg
           retention-days: 5
+  font:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Subset the Traditional Chinese glyphs
+        run: |
+          pip install fonttools brotli
+          bash tools/font.sh
+          base64 -w 4000 assets/flight-tc.css | sed 's/^/FONT_DATA /'
