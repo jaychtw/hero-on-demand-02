@@ -46,7 +46,7 @@ class Cabinet{
   this.inverted=read('inverted',false);this.sound=read('sound',true);this.audio.enabled=this.sound;
   this.mirrorOff=read('mirrorOff',false);
   this.touch=navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches;
-  this.leaders=read('leaders',[[],[]]);this.slow=0;this.debt=0;this.ceiling=1600;
+  this.leaders=read('leaders',[[],[]]);this.slow=0;this.debt=0;this.ceiling=1920;
   this.inputs();this.show('title');$('load').hidden=true;
   requestAnimationFrame(t=>this.tick(t));
  }
@@ -134,6 +134,7 @@ class Cabinet{
  }
  fly(){
   if(!this.world){this.world=new World($('world'),$('sky'));this.size()}
+  this.game.launch=this.world.launch;
   this.show('play');this.events();this.draw();
  }
  advance(skip){
@@ -153,7 +154,7 @@ class Cabinet{
    const k={mode:'arcade',lang:'zh',quality:'mirrorOff'}[action]||action;
    this[k]=!this[k];write(k,this[k]);
    if(action==='sound')this.audio.set(this.sound);
-   if(action==='quality'){this.slow=0;this.ceiling=1600;this.size()}
+   if(action==='quality'){this.slow=0;this.ceiling=1920;this.size()}
    this.menu(keyboard?action:null);return
   }
   switch(action){
@@ -285,7 +286,7 @@ class Cabinet{
  }
  draw(){
   const g=this.game,c=this.c;
-  this.world.render(g,this.calm,this.fx.lit);
+  this.world.render(g,this.calm,this.fx);
   c.clearRect(0,0,1280,720);this.fx.draw(c,g,this.world,this.calm);drawHUD(c,g,this.fx,this);
  }
  tick(now){
@@ -299,7 +300,11 @@ class Cabinet{
    }
    if(this.state==='play')this.draw();
    if(this.game.t>1&&raw>.029){
-    if(++this.slow>32&&this.ceiling>800){this.ceiling=this.ceiling>1120?1120:this.ceiling>896?896:800;this.slow=0;this.size()}
+    if(++this.slow>32&&this.ceiling>800){
+     const res=this.world.res;
+     this.ceiling=res>1440?1440:res>1120?1120:res>896?896:800;
+     this.slow=0;this.size();
+    }
    }else this.slow=max(0,this.slow-1);
   }
   const g=this.game;

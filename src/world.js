@@ -121,6 +121,11 @@ class World{
   this.flash=new T.PointLight(0xffc650,0,12,1.5);scene.add(this.skyLight,this.key,this.edge,this.fill,this.flash);
   scene.environment=probe();scene.fog=new T.Fog(0xd8b79d,15,110);
   this.hero=window.createHero();scene.add(this.hero.root);
+  this.shots=new window.ShotRenderer(scene);
+  this.launch=game=>{
+   this.pose(game,true);
+   return {x:this.muzzle.x,y:this.muzzle.y,d:-this.muzzle.z};
+  };
   this.props=window.makeScenery(scene);this.pool={};this.active={};this.foot=shade();
   this.pickupCenter=vec();this.device=beacon();scene.add(this.device,this.hero.recoveredGun);this.muzzle=vec();this.v=vec();
  }
@@ -153,14 +158,21 @@ class World{
   const v=this.v.set(x,y,-d).project(this.cam);return {x:(v.x+1)*640,y:(1-v.y)*360,z:v.z,scale:810/max(1,d+this.cam.position.z)};
  }
  screen(e){return this.project(e.x,e.y,e.d)}
- render(game,calm,arcFlash){
+ pose(game,launchOnly=false){
+  const {p}=game;
+  this.hero.root.position.set(p.x,p.y,0);
+  this.hero.update(game.t,p.vx/8.25,p.vy/6.42,game.recoil,game.hurt,game.arc,game.phase==='return',game.lock,launchOnly);
+  this.hero.muzzle.getWorldPosition(this.muzzle);
+ }
+ render(game,calm,fx){
+  const arcFlash=fx.lit;
   const {scene,gl,cam,hero,terrain,mirror,device}=this,{sky,floor,u}=terrain;
   const {p,t,zone,phase,hurt,recoil}=game;
   if(zone!==this.zone)this.color(zone);
   const ep=phase==='return',auto=ep&&!game.manual,shake=calm?0:hurt*.083;
   // Follow the bank more closely near the rails to keep K clear of the HUD.
   const followY=3.03+(p.y-1.43)*.391+.19*max(0,p.y-3)-.23*max(0,2.18-p.y);
-  const followX=p.x*.52+.88+.07*Math.sign(p.x)*max(0,Math.abs(p.x)-2);
+  const followX=p.x*.50+.84*(1-T.MathUtils.smoothstep(p.x,0,4.4))+.115*min(0,p.x+2);
   cam.position.set(followX+shake*sin(t*80)+(auto?sin(t*1.45)*1.45:0),
    followY+shake*cos(t*74),6.18+(auto?.96+1.3*cos(t*.86):0));
   cam.rotation.set(-.056,0,calm?0:-.012*p.vx/8+shake*.23);
@@ -168,8 +180,8 @@ class World{
   u.offsetZ.value=game.distance;u.strobe.value=arcFlash*(calm?.17:.6);
   u.res.value.set(this.res,this.res*9/16);
   this.props.update(zone,game.distance,t);this.active={};
-  hero.root.position.set(p.x,p.y,0);hero.update(t,p.vx/8.25,p.vy/6.42,recoil,hurt,game.arc,ep);
-  hero.muzzle.getWorldPosition(this.muzzle);
+  this.pose(game);
+  this.shots.update(game,fx,this.muzzle,calm);
   this.flash.position.copy(this.muzzle);this.flash.color.set(game.arc?0x50cdff:0xff960f);
   this.flash.intensity=calm?0:recoil*4+arcFlash*13;
   this.shadow(p.x+p.y*.48,-p.y*.52,.66,.92);

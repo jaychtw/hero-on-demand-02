@@ -127,9 +127,36 @@ async function main() {
     if(!process.env.PORTABLE){
       // Freeze only the frame scheduler, then render deterministic cuts from gameplay.
       await read('window.requestAnimationFrame=()=>0; true');await wait(500);
+      // Place a known tracer across K in projection but several metres behind
+      // his back. It must change pixels beside him, never pixels on his coat.
+      const depth=await read(`(()=>{
+        const c=cabinet,w=c.world,g=c.game=new Flight();
+        c.fx=new Effects();g.enemies=[];w.resize(1280);
+        const reflect=w.reflecting;w.reflecting=false;c.draw();
+        const v=w.hero.root.getObjectByName('Torso').localToWorld(new THREE.Vector3(0,.32,0));
+        const aim=w.project(v.x,v.y,-v.z),eye=w.cam.position,depth=6;
+        const k=(eye.z+depth)/(eye.z-v.z);v.sub(eye).multiplyScalar(k).add(eye);
+        const gl=w.gl.getContext();
+        const sample=(offset)=>{
+          const x=Math.round(aim.x)+offset,y=Math.round(aim.y);
+          const color=new Uint8Array(4);
+          gl.readPixels(x,719-y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,color);
+          return [...color];
+        };
+        const before=[sample(0),sample(-96)];
+        g.bolts=[{x:v.x+3,y:v.y,d:depth,tail:{x:v.x-3,y:v.y,d:depth},arc:false}];
+        c.draw();
+        const after=[sample(0),sample(-96)];
+        w.reflecting=reflect;
+        return {before,after};
+      })()`);
+      assert.deepEqual(depth.before[0],depth.after[0],'Tracer drew on K');
+      assert.notDeepEqual(depth.before[1],depth.after[1],'Tracer missing beside K');
+      console.log('OK: the coat occludes the center of a visible tracer');
+      await capture('depth');
       for(const z of [1,2,3,4]){
         console.log('Triangles',await read(`(()=>{
-           const app=cabinet,g=app.game=new Flight();app.fx=new Effects();
+           const app=cabinet,g=app.game=new Flight();app.fx=new Effects();g.launch=app.world.launch;
            g.enter(${z});if(g.zone===4)g.guardian();app.events();
            for(let i=0;i<(${z}===4?174:${z}===2?530:60);i++){g.step(1/60,{fire:${z}===3?i===55:${z}===1&&i>48});app.fx.step(1/60);app.events()}
            app.draw();return app.world.gl.info.render.triangles;
