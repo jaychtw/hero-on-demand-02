@@ -113,15 +113,15 @@ async function main() {
     ]){
       let q=await read(`(()=>{
         const c=cabinet,g=c.game=new Flight(),w=c.world;
-        c.fx=new Effects();g.enter(${zone});c.events();w.resize(${name==='portrait'?1920:1280});
+        c.fx=new Effects();g.enter(${zone});g.launch=w.launch;g.p.x=${x};c.events();w.resize(${name==='portrait'?1920:1280});
         g.enemies=${['portrait','cross'].includes(name)}?[]:g.enemies;
         for(let i=0;i<67;i++){
-          g.step(1/60,{fire:${name==='chain'?'i===60':name==='portrait'||name==='cross'?'false':'i>47'}});c.fx.step(1/60);c.events();
+          g.p.vx=${vx};g.p.vy=${vy};g.p.x=${x};g.step(1/60,{x:${vx}/8.25,y:${vy}/6.42,fire:${name==='chain'?'i===60':name==='portrait'||name==='cross'?'false':'i>47'}});c.fx.step(1/60);c.events();
         }
         g.p.x=${x};g.p.vx=${vx};g.p.vy=${vy};
         if(${name==='climb'})g.p.y=4.4;
         if(${name==='cross'}){
-          g.bolts=[{x:2.8,y:2.98,d:5.25,tail:{x:-2.5,y:2.98,d:5.25},arc:false}];
+          g.bolts=[{x:3.5,y:2.49,d:5.25,tail:{x:-2.5,y:2.49,d:5.25},arc:false}];
         }
         c.draw();
         return [w.gl.info.render.triangles,w.muzzle.toArray().map(s=>s.toFixed(2))];

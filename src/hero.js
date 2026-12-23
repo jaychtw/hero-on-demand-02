@@ -6,7 +6,7 @@ const {sin,cos,PI,abs}=Math, TAU=2*PI, V=(...p)=>new T.Vector3(...p);
 function bone(parent,x=0,y=0,z=0) {
   const o=new T.Group(); o.position.set(x,y,z); if(parent)parent.add(o); return o;
 }
-const wool=0x192b4d, coat=0x21365b, edge=0x465e81, piping=0x7187a1,
+const wool=0x192948, coat=0x24395d, edge=0x4b6386, piping=0x8092b0,
   dark=0x090f22, leather=0x141b31, pants=0x242d42, seam=0x0c1528,
   bronze=0xc38239, gold=0xffd388, steel=0x7790a6, silver=0xe1edf3,
   flesh=0xc47a4b, light=0xe29c68, blue=0x49caff;
@@ -14,10 +14,10 @@ window.createHero=function createHero(){
   const root=bone(), rig=bone(root), torso=bone(rig), head=bone(torso,0,.876,0);
   root.name='K';
   const paints=[
-    new T.MeshStandardMaterial({roughness:.67,metalness:.05}),
-    new T.MeshStandardMaterial({roughness:.32,metalness:.54}),
+    new T.MeshStandardMaterial({roughness:.61,metalness:.025}),
+    new T.MeshStandardMaterial({roughness:.27,metalness:.62}),
     new T.MeshBasicMaterial(),
-    new T.MeshStandardMaterial({roughness:.42,metalness:.08})
+    new T.MeshStandardMaterial({roughness:.37,metalness:.045})
   ];
   paints.forEach(m=>{m.vertexColors=true;m.side=T.DoubleSide});
   const parts=new Map();
@@ -43,12 +43,39 @@ window.createHero=function createHero(){
       }
     }
   }
-  const loft=(o,c,rows,t=0,n=18,warp)=>skin(o,t,c,n,rows.length,(s,a)=>{
-    const [y,w,d,x=0,z=0]=rows[s], p=V(x+w*cos(a),y,z+d*sin(a));
-    if(warp) warp(p,a,s);return p
-  });
+  // Monotone Hermite sections round the sculpted profiles without letting a
+  // tangent overshoot a leather welt, a tapered tip or a tight elbow bend.
+  function refine(rows,steps) {
+    const sections=[];
+    const slope=(a,b)=>a*b<=0?0:2*a*b/(a+b);
+    for(let j=0;j<rows.length-1;j++){
+      const a=rows[j-1]||rows[j],b=rows[j],c=rows[j+1],d=rows[j+2]||c;
+      for(let i=0;i<steps;i++){
+        const u=i/steps,v=1-u;
+        sections.push(b.map((x,k)=>{
+          const h=c[k]-x;
+          return x+h*u*u*(1+2*v)+u*v*(v*slope(x-a[k],h)-u*slope(h,d[k]-c[k]));
+        }));
+      }
+    }
+    sections.push(rows[rows.length-1]);
+    return sections;
+  }
+  function loft(o,c,rows,t=0,n=18,warp){
+    const steps=t!==1&&rows.length>=5?2:1;
+    if(steps>1)rows=refine(rows.map(([y,w,d,x=0,z=0])=>[y,w,d,x,z]),steps);
+    skin(o,t,c,n>=28?48:24,rows.length,(s,a)=>{
+      const [y,w,d,x=0,z=0]=rows[s], p=V(x+w*cos(a),y,z+d*sin(a));
+      if(warp) warp(p,a,s/steps);return p
+    })
+  }
   // Sweep a variable elliptical cross section down a curved axis.
   function sweep(o,c,rows,t=0,n=12,up=V(1,0,0),warp) {
+    const lock=o===head&&t===3;
+    const steps=lock||warp?3:1;
+    if(steps>1)rows=refine(rows.map(([x,y,z,r,q=r])=>[x,y,z,r,q]),steps);
+    if(lock)n=11;
+    else if(n>=16)n=28;
     const pts=rows.map(r=>V(...r.slice(0,3)));
     const frames=pts.map((p,j)=>{
       let lo=Math.max(j-1,0), hi=Math.min(j+1,pts.length-1);
@@ -62,14 +89,21 @@ window.createHero=function createHero(){
     });
     skin(o,t,c,n,rows.length,(j,a)=>{
       const [u,v]=frames[j], r=rows[j],p=pts[j].clone().addScaledVector(u,r[3]*cos(a)).addScaledVector(v,(r[4]||r[3])*sin(a));
-      if(warp) warp(p,a,j);return p
+      if(lock){
+        const t=j/(rows.length-1);
+        p.value=(.48+.79*sin(PI*t)+.21*t)*(.96+.22*sin(3*a+1.4*t));
+      }
+      if(warp) warp(p,a,j/steps);return p
     })
   }
   const line=(o,c,r,path,t=0,n=6)=>sweep(o,c,path.map(p=>[...p,r]),t,n);
   function bead(o,c,x,y,z,w,h,d,t=0,n=12,rot=0){
-    skin(o,t,c,n,9,(s,a)=>{
-      const v=s*PI/8-PI/2,X=w*cos(a)*cos(v),Y=h*sin(v);
-      return V(x+X*cos(rot)-Y*sin(rot),y+Y*cos(rot)+X*sin(rot),z+d*sin(a)*cos(v))
+    const divisions=n>=16?16:9;
+    skin(o,t,c,n>=16?28:n,divisions+1,(s,a)=>{
+      const v=s*PI/divisions-PI/2,X=w*cos(a)*cos(v),Y=h*sin(v);
+      const p=V(x+X*cos(rot)-Y*sin(rot),y+Y*cos(rot)+X*sin(rot),z+d*sin(a)*cos(v));
+      p.value=.89+.14*sin(v);
+      return p
     })
   }
   // Riveted beveled fittings, with an octagonal edge profile.
@@ -85,17 +119,41 @@ window.createHero=function createHero(){
     [.111,.188,.128],[.15,.204,.145],[.17,.21,.15],[.18,.202,.145],
     [.24,.212,.159],[.262,.23,.158],[.27,.225,.16],[.42,.269,.181],
     [.50,.283,.186],[.578,.306,.172],[.624,.275,.147],[.664,.19,.112],[.688,.095,.10]],0,32,
-    (p,a,i)=>{p.y+=sin(a*2+i*.24)*.013;p.z+=sin(a*8)*.004;p.value=.91-.12*cos(6*a)+.13*sin(i*1.5)});
+    (p,a,i)=>{
+      const t=p.y,fold=sin(10*a+13*t)+.55*sin(5*a-12*t),belt=Math.exp(-210*(t-.157)**2);
+      p.y+=sin(a*2+i*.24)*.009;
+      p.z+=sin(a*8)*.003+sin(a)*fold*(.004+.007*belt);
+      p.value=(.92-.1*cos(6*a)+.09*sin(i*1.5)+.1*fold)*
+        (1-.42*Math.exp(-520*(t-.41)**2)-.29*Math.exp(-1200*(t-.119)**2));
+    });
   loft(torso,coat,[[.471,.274,.187],[.479,.284,.192],[.51,.29,.19],[.583,.318,.175],
     [.622,.297,.16],[.67,.184,.129],[.696,.117,.102]],0,32,(p,a,i)=>{
-      p.y+=(1-abs(cos(a)))*(-.063+.009*i);p.value=1-.21*cos(a*8)
+      p.y+=(1-abs(cos(a)))*(-.063+.009*i);
+      p.value=(1-.12*cos(a*8))*(.72+.31*sin(i*.66));
     });
   for(const s of [-1,1]){
-    line(torso,edge,.007,[[0,.405,.19],[s*.144,.435,.164],[s*.233,.457,.11],[s*.285,.471,.046]]);
+    // Double welt and narrow brass piping follow the V of the storm flap.
+    const hem=[[0,.412,.191],[s*.074,.428,.187],[s*.14,.445,.169],
+      [s*.205,.459,.136],[s*.25,.468,.095],[s*.285,.48,.046]];
+    line(torso,seam,.011,hem);
+    line(torso,bronze,.0046,hem.map(([x,y,z])=>[x,y+.006,z+.008]));
+    line(torso,edge,.004,hem.map(([x,y,z])=>[x,y+.02,z+.003]));
     line(torso,seam,.008,[[s*.12,.055,.119],[s*.077,.173,.144],[s*.086,.27,.156],[s*.144,.43,.154]]);
     line(torso,edge,.004,[[s*.107,.055,.123],[s*.067,.173,.15],[s*.076,.27,.159],[s*.132,.43,.158]]);
     line(torso,edge,.006,[[s*.106,.667,.076],[s*.212,.631,.095],[s*.292,.61,.075]]);
+    // A small flight brevet in the shape of the sapphire relay.
+    for(let i=0;i<3;i++){
+      const y=.56-i*.022,k=1-i*.17;
+      sweep(torso,i===1?bronze:0xf0ba72,[[s*.035,y,.197,.009,.006],
+        [s*.068,y+.003,.194,.009,.006],[s*.103*k,y+.011,.19,.007,.005],
+        [s*.146*k,y+.029,.188,.0008,.001]],1,7,V(0,1,0));
+    }
+    line(torso,bronze,.007,[[0,.598,.199],[s*.035,.547,.202],[0,.481,.205]],1,8);
+    line(torso,piping,.003,[[.169*s,.634,.127],[.228*s,.605,.131],[.274*s,.58,.11]]);
   }
+  loft(torso,0x45d5ff,[[.5,.001,.001,0,.202],[.546,.024,.012,0,.202],[.583,.001,.001,0,.202]],2,10);
+  loft(torso,leather,[[.462,.002,.008,0,.178],[.5,.07,.02,0,.175],
+    [.551,.156,.027,0,.163],[.596,.133,.026,0,.146],[.61,.039,.038,0,.144]],3,24);
   line(torso,seam,.007,[[0,.055,.143],[0,.18,.151],[0,.26,.163],[0,.41,.183],[0,.49,.19],[0,.59,.17],[0,.64,.126]]);
   line(torso,edge,.003,[[.009,.08,.143],[.009,.18,.154],[.009,.27,.166],[.009,.42,.19],[.009,.49,.195],[.009,.59,.177],[.009,.64,.131]]);
   loft(torso,flesh,[[.61,.109,.104],[.72,.098,.105],[.845,.101,.101,0,-.023]]);
@@ -104,11 +162,17 @@ window.createHero=function createHero(){
   loft(torso,leather,[[.6,.143,.126],[.648,.151,.136],[.706,.152,.139],[.751,.17,.15],[.758,.173,.152],[.759,.151,.128]],3,34,
     (p,a)=>{p.y+=.024*sin(a);p.value=1+.28*cos(6*a)});
   loft(torso,edge,[[.743,.17,.152],[.752,.175,.153],[.758,.172,.152]],0,34,(p,a)=>p.y+=.024*sin(a));
+  loft(torso,bronze,[[.728,.164,.149],[.733,.166,.15],[.737,.166,.149]],1,34,(p,a)=>p.y+=.024*sin(a));
   loft(torso,leather,[[.007,.205,.141],[.015,.217,.149],[.091,.211,.147],[.1,.196,.137]],3,28);
   for(const y of [.017,.086])loft(torso,edge,[[y,.218,.151],[y+.004,.218,.151]],0,28);
   fit(torso,coat,0,.052,.155,.157,.038,.015,3);
+  fit(torso,seam,0,.052,.172,.067,.034,.008,3);
+  fit(torso,bronze,0,.052,.18,.052,.026,.007);
+  fit(torso,leather,0,.052,.187,.038,.016,.002,3);
+  for(let i=0;i<3;i++)fit(torso,steel,(i-1)*.019,.052,.191,.004,.01,.002);
   for(const s of [-1,1]){
     bead(torso,steel,.113*s,.051,.17,.014,.014,.006,1);
+    fit(torso,leather,.15*s,.05,.128,.017,.057,.021,3);
     fit(torso,dark,s*.216,.041,0,.04,.064,.074);
     fit(torso,steel,s*.22,.062,.073,.031,.014,.005);
   }
@@ -116,6 +180,7 @@ window.createHero=function createHero(){
   fit(torso,0x392833,.211,-.068,.083,.063,.089,.058,3);
   fit(torso,leather,.211,-.019,.134,.068,.037,.018,3);
   fit(torso,bronze,.219,-.055,.155,.015,.016,.007);
+  for(let i=0;i<3;i++)fit(torso,steel,.226,-.089-i*.017,.144,.031,.003,.003);
   // Angular jaw, cheek planes and ears remain visible when banking.
   loft(head,light,[[-.11,.035,.056,0,-.09],[-.098,.065,.082,0,-.074],[-.057,.102,.103,0,-.047],
     [.015,.132,.146,0,-.012],[.054,.129,.138,0,-.009],[.094,.134,.146,0,-.009],
@@ -139,18 +204,21 @@ window.createHero=function createHero(){
         [s*.119*d,.143,.145*z-.018,.052,.04],
         [s*.128*d,.094,.148*z+.012,.046,.033],
         [s*.12*d,.049+.03*d,.141*z+.015,.027,.025],
-        [s*(.119*d+.028),h-.06-.046*z,.135*z+.075,.001]];
+        [s*(.12*d+.016),.016+.023*d,.141*z+.053,.018,.014],
+        [s*(.122*d+.021+.011*cos(i*4)),h-.066-.053*z,.135*z+.074,.001]];
       sweep(head,[0x171625,0x211d2a,0x151625,0x241f2e][i%4],pts,3,8,V(s*z,0,-d));
     }
   }
   for(let i=0;i<13;i++){
-    const u=(i-6)/6,x=.138*u,h=.23-.105*u*u+.029*sin(i*6.87),d=.16-.07*u*u;
+    const u=(i-6)/6,x=.138*u,h=.238-.1*u*u+.019*sin(i*6.87),d=.16-.07*u*u;
     const pts=[[x*.6,.103,-.111,.031],[x*.79,.145+.022*sin(i),-.123,.036],
       [x-.015,h-.014,-.078,.036],[x-.023,h,.002,.037,.034],
       [x-.02,h-.022,d*.52,.036,.028],[x,h-.059,d*.84,.024,.018],
       [x+.026+.043*sin(i*2.7),h-.072+.059*cos(i*3.9),d+.057,.001]];
-    sweep(head,[0x2f2932,0x181722,0x221f2b,0x161522][i%4],pts,3,9);
-    if(i%2)sweep(head,0x352e39,[[x-.035,h+.021,-.037,.001],[x-.039,h+.024,.012,.004],[x-.023,h+.003,d*.55,.001]],3,5)
+    sweep(head,[0x302530,0x181622,0x241d28,0x151524][i%4],pts,3,9);
+    // A few wind-swept strands catch the cool light of the sky.
+    if(i%2)sweep(head,0x494050,[[x-.037,h+.016,-.043,.001],
+      [x-.035,h+.037,.012,.005],[x-.021,h+.004,d*.54,.004],[x-.009,h-.024,d*.75,.001]],3,5)
   }
   // A few unruly crown locks and a brushed-back fringe.
   for(let i=0;i<8;i++){
@@ -164,8 +232,9 @@ window.createHero=function createHero(){
   // Raglan sleeves with tapered cuffs and elbow creases.
   function sleeve(o,s,path){
     sweep(o,wool,path,0,18,V(0,1,0),(p,a,i)=>{
-      p.x+=s*.004*cos(4*a);p.z+=sin(5*a+i*.37)*.003;
-      p.value=1.1+.11*sin(5*a)+.12*cos(i*.78);
+      const bend=Math.exp(-.09*(i-6.7)**2),crease=cos(i*3+.95*sin(a*2));
+      p.x+=s*.003*cos(4*a);p.z+=sin(5*a+i*.37)*.003+.005*bend*crease;
+      p.value=1.07+.09*sin(5*a)+.1*cos(i*.78)+bend*.19*crease;
     });
     bead(o,coat,s*.013,.004,0,.11,.111,.131,0,16);
     const seamPath=path.slice(0,6).map(r=>[r[0],r[1]+r[3]*.4,r[2]+r[3]*.68]);
@@ -175,27 +244,38 @@ window.createHero=function createHero(){
     [.208,-.077,-.134,.089],[.254,-.1,-.174,.076],[.28,-.116,-.188,.082],[.304,-.118,-.222,.079],
     [.318,-.095,-.25,.082],[.338,-.076,-.28,.069],[.355,-.071,-.298,.077],[.412,-.05,-.39,.068],
     [.456,-.034,-.461,.058],[.49,-.016,-.519,.056]]);
+  // Articulated elbow patch, stitched to the outer seam.
+  bead(gunArm,leather,.297,-.142,-.157,.066,.066,.045,3,14,-.51);
+  line(gunArm,edge,.004,[[.248,-.106,-.137],[.278,-.139,-.112],[.309,-.148,-.113],[.352,-.129,-.135]]);
   sweep(gunArm,leather,[[.42,-.048,-.4,.074],[.433,-.04,-.411,.076],[.487,-.015,-.519,.058]],3,16);
   line(gunArm,edge,.005,[[.205,-.103,-.047],[.274,-.058,-.158],[.337,-.042,-.232],[.409,.004,-.326],[.47,.007,-.402]]);
   for(const i of [0,1])sweep(gunArm,steel,[[.437+i*.028,-.045+i*.016,-.411-i*.06,.078-i*.007],
     [.445+i*.028,-.036+i*.016,-.429-i*.06,.078-i*.007]],1);
   const grip=bone(gunArm,.504,-.008,-.522);
-  grip.rotation.y=-.53;
   bead(grip,leather,0,.004,-.031,.059,.068,.094,3);
-  for(let i=0;i<4;i++)bead(grip,0x242738,-.021,.054-i*.03,-.076,.041,.021,.042,3,10);
+  for(let i=0;i<4;i++){
+    bead(grip,0x242738,-.021,.054-i*.03,-.076,.041,.021,.042,3,10);
+    bead(grip,edge,.038,.044-i*.026,-.013,.022,.011,.023,3,8);
+  }
+  bead(grip,leather,-.038,.023,.011,.035,.029,.068,3,12,-.27);
+  fit(grip,bronze,0,.005,.037,.029,.018,.01);
   // Plasma receiver and folding arc assembly, both aligned on the barrel.
   const gun=bone(grip,0,.09,-.053),plasma=bone(gun),arcGun=bone(gun),muzzle=bone(gun,0,.028,-.551);
   fit(gun,leather,0,-.11,0,.04,.108,.045,3);
   fit(gun,bronze,0,-.215,0,.042,.011,.053);
-  function barrel(parent,c,z0,z1,r,t=1,x=0,y=.019,n=14){
+  function barrel(parent,c,z0,z1,r,t=1,x=0,y=.019,n=24){
     const bevel=Math.min(.014,abs(z1-z0)*.2),b=z0>z1?bevel:-bevel;
-    sweep(parent,c,[[x,y,z0,.001],[x,y,z0,r*.89],[x,y,z0-b,r],[x,y,z1+b,r],[x,y,z1,r*.89],[x,y,z1,.001]],t,n)
+    sweep(parent,c,[[x,y,z0,.001],[x,y,z0,r*.89],[x,y,z0-b,r],[x,y,z1+b,r],[x,y,z1,r*.89],[x,y,z1,.001]],t,Math.max(16,n))
   }
   barrel(gun,steel,.136,-.275,.108,1,0,.01,10);
   barrel(gun,leather,.162,.126,.104,1,0,.01,10);
   barrel(gun,bronze,.177,.15,.071,1,0,.01,10);
   barrel(gun,0x1871bb,.186,.169,.053,2,0,.01,10);
   barrel(gun,0xc7faff,.189,.18,.028,2,0,.01,10);
+  for(let i=0;i<8;i++){
+    const a=i*TAU/8;
+    barrel(gun,i%2?steel:gold,.174,.146,.009,1,.083*cos(a),.01+.083*sin(a),8);
+  }
   fit(gun,dark,0,.115,-.035,.043,.014,.139);
   fit(gun,gold,0,.139,.05,.039,.015,.043);
   fit(gun,silver,0,.138,-.127,.027,.011,.036);
@@ -204,6 +284,7 @@ window.createHero=function createHero(){
     fit(gun,bronze,.115*s,.021,.032,.017,.045,.059);
     fit(gun,dark,.115*s,.009,-.119,.016,.034,.056);
     fit(gun,blue,.133*s,.012,-.119,.005,.014,.043,2);
+    fit(gun,bronze,.122*s,-.037,-.026,.009,.008,.074);
     for(let j=0;j<3;j++)fit(gun,leather,.132*s,.02,-.008+j*.04,.006,.011,.01);
   }
   barrel(plasma,leather,-.159,-.487,.106);
@@ -229,8 +310,13 @@ window.createHero=function createHero(){
   sweep(swing,bronze,[[-.217,-.321,.282,.073],[-.218,-.331,.291,.076],[-.217,-.401,.381,.062]],1,10);
   for(let i=0;i<3;i++)sweep(swing,gold,[[-.217,-.318-i*.034,.28+i*.045,.079-.005*i],[-.217,-.328-i*.034,.29+i*.045,.079-.005*i]],1,10);
   bead(swing,blue,-.276,-.349,.36,.014,.021,.021,2);
+  bead(swing,gold,-.225,-.343,.407,.042,.035,.021,1,14);
+  bead(swing,blue,-.225,-.343,.424,.028,.022,.012,2,14);
   bead(swing,leather,-.217,-.433,.408,.064,.084,.061,3);
-  for(let i=0;i<4;i++)bead(swing,0x362f36,-.258+.028*i,-.474+.005*i,.448,.017,.036,.031,3,10);
+  for(let i=0;i<4;i++){
+    bead(swing,0x362f36,-.258+.028*i,-.474+.005*i,.448,.017,.036,.031,3,10);
+    bead(swing,edge,-.258+.028*i,-.454+.005*i,.473,.012,.015,.011,3,8);
+  }
   bead(swing,flesh,-.167,-.435,.427,.026,.045,.026);
   const legs=[],jets=[];
   for(const s of [-1,1]){
@@ -243,6 +329,7 @@ window.createHero=function createHero(){
       V(1,0,0),(p,a,j)=>{p.value=.98+.22*sin(j*2)+.1*cos(4*a);p.y+=.011*sin(3*a+j)});
     sweep(leg,leather,[[x*.48,-.174,k*.33,.114,.132],[x*.57,-.227,k*.46,.111,.132]],3,16);
     fit(leg,steel,x*.5+.091*s,-.197,k*.4+.062,.026,.021,.019);
+    line(leg,edge,.004,[[x*.8,-.232,k*.49+.128],[x,-.309,k*.69+.11],[x*1.28,-.394,k+.084]]);
     const shin=bone(leg,x,-.421,k+.021);
     shin.rotation.x=s>0?-1.16:-.54;
     // Jump boots flare at the calf and narrow at the ankle.
@@ -252,12 +339,24 @@ window.createHero=function createHero(){
       loft(shin,0x34425a,[[y-.011,w,d],[y-.001,w+.002,d+.002],[y+.008,w,d]],1,16);
     }
     for(let i=0;i<3;i++)fit(shin,steel,s*.078,-.174-i*.086,.036,.014,.015,.041);
+    // The rear calf plates narrow towards the exhaust shroud.
+    for(let i=0;i<3;i++){
+      const y=-.205-i*.054,z=.124-i*.009;
+      for(const side of [-1,1]){
+        line(shin,i?edge:bronze,.008,[[0,y-.015,z],[side*.032,y-.01,z-.006],[side*.066,y+.007,z-.031]],1,7);
+      }
+    }
     line(shin,edge,.006,[[s*.053,-.152,.101],[s*.046,-.248,.11],[s*.048,-.315,.086],[s*.044,-.412,.073]]);
     const foot=bone(shin,0,-.477,0);foot.rotation.x=-.51;
     loft(foot,leather,[[-.107,.081,.157,0,-.064],[-.086,.085,.166,0,-.064],[-.049,.087,.165,0,-.063],
       [-.012,.083,.141,0,-.038],[.027,.078,.107,0,-.013],[.075,.071,.081]],3,16);
     loft(foot,dark,[[-.126,.082,.154,0,-.066],[-.106,.089,.167,0,-.066],[-.076,.088,.168,0,-.066]],0,16);
     loft(foot,steel,[[-.133,.07,.077],[-.123,.089,.09],[-.073,.091,.093],[-.048,.077,.097]],1,12);
+    for(let j=0;j<3;j++)fit(foot,leather,0,-.125,-.115-.036*j,.066-.007*j,.01,.01,3);
+    for(let j=0;j<10;j++){
+      const a=TAU*j/10;
+      fit(foot,j%2?bronze:seam,.08*cos(a),-.109,.085*sin(a),.011,.022,.011);
+    }
     loft(foot,0x008cff,[[-.145,.056,.057],[-.133,.068,.067],[-.119,.066,.065]],2,16);
     bead(foot,0xe3ffff,0,-.143,0,.046,.027,.046,2);
     jets.push(bone(foot,0,-.136,.001));
@@ -276,12 +375,14 @@ window.createHero=function createHero(){
   // so a turn first reaches the belt and only then pulls the hem behind it.
   const tails=[];
   for(const s of [-1,1]){
-    const g=new T.BufferGeometry(),p=[],i=[],c=[],nx=17,ny=14;
+    const g=new T.BufferGeometry(),p=[],i=[],c=[],nx=31,ny=22;
     for(let j=0;j<=ny;j++)for(let x=0;x<nx;x++){
       p.push(0,0,0);
       const k=j*nx+x;
-      const tone=rgb(!x||x===nx-1||j===ny?0x394d70:x===1||x===nx-2||j===ny-1?seam:coat);
-      const shade=.89+.145*cos(x*.91)-.1*j/ny;
+      const u=x/(nx-1),v=j/ny;
+      const tone=rgb(!x||x===nx-1||j===ny?0x566887:
+        x===1||x===nx-2||j===ny-1?seam:coat);
+      const shade=(.84+.17*cos(u*15+v)+.08*sin(u*29-2*v)-.09*v)*(.63+.37*Math.min(1,v*6));
       c.push(tone.r*shade,tone.g*shade,tone.b*shade);
       if(x<nx-1&&j<ny)face({i},k,k+nx);
     }
@@ -334,25 +435,40 @@ window.createHero=function createHero(){
     j.add(new T.Mesh(new T.PlaneGeometry(.62,.62),halo));
   });
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-  function update(t,bank=0,pitch=0,recoil=0,damage=0,arc=false,victory=false) {
+  const wrist=V(),frame=new T.Quaternion(),aim=new T.Euler(0,0,0,'YXZ');
+  // Roll into a strafe, then unwind and face downrange as the lane ends.
+  // The pistol stays in K's right hand, including during a left turn.
+  function update(t,bank=0,pitch=0,recoil=0,damage=0,arc=false,victory=false,target=null,launchOnly=false) {
     const r=clamp(recoil,0,1), hit=clamp(damage,0,1), idle=sin(t*3.8);
-    rig.rotation.z=-.21-bank*.34+hit*.118*sin(38*t);
-    rig.rotation.y=-.13-bank*.16;
-    rig.rotation.x=-.041+.14*pitch+hit*.091;
+    const x=root.position.x,lane=clamp(x/4.5,-1,1);
+    const turn=bank*(1-T.MathUtils.smoothstep(Math.sign(bank)*x,3.5,5.25));
+    const roll=.51*turn-.32*lane*(1-abs(turn));
+    const yaw=.39*lane-.35*turn;
+    rig.rotation.set(-.10+.14*pitch+hit*.091,yaw,-roll+hit*.118*sin(38*t),'YXZ');
     rig.position.y=.019*idle;
-    torso.rotation.y=.09-.05*bank;
-    torso.rotation.x=-.222+.028*idle+.11*pitch+.045*r;
-    head.rotation.set(.148-.22*pitch,-.596+.043*sin(2.5*t)-.12*bank,.132+bank*.22);
-    gunArm.rotation.set(.246+.13*r+(victory?.73:0),-.041+.07*bank,.196+.035*idle+.29*bank);
-    grip.rotation.x=.25+.135*r;
-    gunArm.position.z=.075*r;
-    swing.rotation.set(.239+.09*idle-pitch*.14,-.192+bank*.25,.042+.1*bank+.04*idle);
+    torso.rotation.set(-.275+.022*idle+.11*pitch+.028*r,.08+.14*lane+.092*turn,-.05*turn,'YXZ');
+    const look=target?clamp(Math.atan2(x-target.x,target.d),-.45,.45):0;
+    head.rotation.set(.235-.22*pitch,.31*lane-.26*turn+.43*look-.07+.026*sin(2.5*t),.61*roll);
+    gunArm.rotation.set(.277+.086*r+(victory?.73:0),.01+.12*turn+.12*lane,.11+.024*idle+.65*roll);
+    gunArm.position.z=.058*r;
+    // Solve the grip in world space so banking does not point the barrel
+    // toward the scenery. Compute it for the exact fixed step that fires.
+    grip.getWorldPosition(wrist);
+    gunArm.getWorldQuaternion(frame).invert();
+    const dist=target?Math.max(3,target.d+wrist.z):19;
+    const aimY=target?clamp(Math.atan2(wrist.x-target.x,dist),-.55,.55):.23*lane-.16*turn;
+    const aimX=target?clamp(Math.atan2(target.y-wrist.y-.118,dist),-.38,.4):.08*pitch;
+    aim.set(aimX+.09*r+(victory?.74:0),aimY,-.31*roll,'YXZ');
+    grip.quaternion.setFromEuler(aim).premultiply(frame);
+    muzzle.position.z=arc?-.616:-.587;
+    if(launchOnly)return;
+    swing.rotation.set(.239+.09*idle-pitch*.14,-.192+turn*.25,.042+.1*turn+.04*idle);
     plasma.visible=!arc;arcGun.visible=!!arc;
     legs.forEach((leg,i)=>{
       leg.rotation.x=(i===0?-.18:-.018)+.062*sin(3.8*t+i*2.7)+.15*pitch;
-      leg.rotation.z=(i?.074:-.055)+.21*bank;
-      jets[i].scale.y=1+.1*sin(t*61+i*3)+.16*abs(bank);
-      tails[i](t,bank,pitch);
+      leg.rotation.z=(i?.074:-.055)+.09*turn;
+      jets[i].scale.y=1+.1*sin(t*61+i*3)+.16*abs(turn);
+      tails[i](t,turn,pitch);
     });
     for(let j=0;j<paints.length;j++) if(j!==2)paints[j].emissive.setRGB(.32*hit,.033*hit,.012*hit);
   }

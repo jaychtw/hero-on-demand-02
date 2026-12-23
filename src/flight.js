@@ -186,7 +186,10 @@ class Flight {
    this.emit('chain',{list});this.chains++;this.bestChain=max(this.bestChain,list.length);
    for(const e of list)this.hit(e,e.kind==='segment'?2:e.kind==='boss'?5:5);
   }else{
-   this.bolts.push({x:p.x+.9,y:p.y+.42,d:1.22,target:this.lock,tx:p.x,ty:p.y+.45,arc:this.arc});
+   // A launch is sampled once, even when a browser frame spans several ticks.
+   // Tests without the character rig use the neutral pose.
+   const start=this.launch?this.launch(this):point(p.x+.9,p.y+.42,1.22);
+   this.bolts.push({...start,tail:start,target:this.lock,tx:p.x,ty:p.y+.45,arc:this.arc});
   }
  }
  updateShots(dt){
@@ -195,6 +198,12 @@ class Flight {
    if(e&&(e.dead||e.d<0))b.target=null;
    const f=min(1,step/max(.01,(b.target?e.d:19)-b.d));
    b.x+=((b.target?e.x:b.tx)-b.x)*f;b.y+=((b.target?e.y:b.ty)-b.y)*f;b.d+=step;
+   // Grow from the barrel, then let the wake follow the bolt along its path.
+   const trail=b.tail,dist=b.d-trail.d;
+   if(dist>3.8){
+    const k=1-3.8/dist;
+    trail.x+=(b.x-trail.x)*k;trail.y+=(b.y-trail.y)*k;trail.d=b.d-3.8;
+   }
    if(b.target&&b.d>=e.d-e.r*.5){this.hit(e,1);b.done=true}
   }
   this.bolts=this.bolts.filter(b=>!b.done&&b.d<94);

@@ -21,23 +21,143 @@ function trace(c,pts,col,w,alpha=1){
 function arc(c,x,y,r,col,w,start=0,end=tau){
  c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.arc(x,y,r,start,end);c.stroke();
 }
-function zigzag(c,a,b,energy,calm){
- const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
- if(len<1)return;
- const n=max(3,Math.floor(len/12)),points=[a],strength=min(17,len*.095)*(calm?.42:1);
- for(let i=1;i<n;i++){
-  const f=i/n,k=(random()-.5)*strength;
-  points.push({x:a.x+dx*f+k*dy/len,y:a.y+dy*f-k*dx/len});
+// All outgoing fire shares the scene's depth buffer. The two endpoints are
+// world positions, including the exact muzzle pose at launch. Expand each
+// streak in view space, so it also faces the camera in the floor reflection.
+// A zero-length streak is a point flash.
+class ShotRenderer{
+ constructor(scene){
+  const T=window.THREE,geometry=new T.InstancedBufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute([0,-1,0, 1,-1,0, 1,1,0, 0,1,0],3));
+  geometry.setIndex([0,1,2,0,2,3]);
+  this.data=new T.InstancedInterleavedBuffer(new Float32Array(1024*10),10).setUsage(T.DynamicDrawUsage);
+  for(const [name,n,offset] of [['startPoint',3,0],['endPoint',3,3],['style',4,6]]){
+   geometry.setAttribute(name,new T.InterleavedBufferAttribute(this.data,n,offset));
+  }
+  const material=new T.ShaderMaterial({
+   transparent:true,depthTest:true,depthWrite:false,
+   blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
+   vertexShader:`
+    attribute vec3 startPoint, endPoint;
+    // Radius in metres, minimum radius at 720p, colour index and brightness.
+    attribute vec4 style;
+    varying vec3 local;
+    varying vec4 beam;
+    void main(){
+     vec3 a=(modelViewMatrix*vec4(startPoint,1.)).xyz;
+     vec3 b=(modelViewMatrix*vec4(endPoint,1.)).xyz;
+     vec2 delta=b.xy/(-b.z)-a.xy/(-a.z);
+     float len=length(delta);
+     vec2 axis=len>.000001?delta/len:vec2(1.,0.);
+     float radius=max(2.*style.x/(-a.z-b.z),style.y/(360.*projectionMatrix[1][1]));
+     vec3 v=mix(a,b,position.x);
+     float cap=2.*position.x-1.;
+     v.xy-=v.z*radius*(axis*cap+vec2(-axis.y,axis.x)*position.y);
+     // Cancel perspective correction for the distance field only. The GPU
+     // still interpolates actual depth along the streak for occlusion.
+     float extent=len/radius;
+     local=vec3(position.x*extent+cap,position.y,1.)*(-v.z);
+     beam=vec4(extent,style.zw,style.y);
+     gl_Position=projectionMatrix*vec4(v,1.);
+    }`,
+   fragmentShader:`
+    varying vec3 local;
+    varying vec4 beam;
+    void main(){
+     vec2 p=local.xy/local.z;
+     p.x-=clamp(p.x,0.,beam.x);
+     float r=length(p);
+     if(r>=1.)discard;
+     vec3 ink=beam.y<.5?vec3(1.,.43,.035):beam.y<1.5?vec3(.035,.62,1.):vec3(1.,.84,.41);
+     float glow=(1.-r)*(1.-r);
+     float core=1.-smoothstep(.065,.20,r);
+     float rim=0.;
+     if(beam.w<0.){
+      // Expanding shock front and fading centre of a hit.
+      rim=1.-smoothstep(.008,.05,abs(r-.62));
+      glow=glow*glow;
+     }
+     float intensity=beam.z;
+     vec3 color=ink*(glow*1.28+.9*rim)+vec3(core*1.14);
+     float coverage=min(1.,glow*.76+rim*.58+core);
+     gl_FragColor=vec4(color*intensity,coverage*intensity);
+    }`
+  });
+  this.mesh=new T.Mesh(geometry,material);
+  this.mesh.name='Blaster fire';this.mesh.frustumCulled=false;
+  this.mesh.renderOrder=5;this.mesh.visible=false;
+  scene.add(this.mesh);
  }
- points.push(b);
- trace(c,points,'#1c68ff',19*energy,.23);trace(c,points,'#48cfff',9*energy,.7);
- trace(c,points,'#e2ffff',3.5*energy);trace(c,points,'white',1.7*energy);
- for(let i=3;i<n-1;i+=6){
-  let p=points[i];const seg=[p];
-  for(let k=0;k<4;k++)seg.push(p={x:p.x+random()*23-9,y:p.y+random()*16-4});
-  trace(c,seg,'#d8f9ff',1.1*energy,.85);
+ // The simulation uses positive forward distance. Convert to -Z only here.
+ beam(a,b,radius,pixels,tint,power){
+  const buf=this.data.array;
+  if(this.used>=buf.length)return;
+  let i=this.used;
+  buf[i++]=a.x;buf[i++]=a.y;buf[i++]=-a.d;
+  buf[i++]=b.x;buf[i++]=b.y;buf[i++]=-b.d;
+  buf[i++]=radius;buf[i++]=pixels;buf[i++]=tint;buf[i++]=power;
+  this.used=i;
+ }
+ discharge(a,b,scale,power,calm){
+  const dx=b.x-a.x,dy=b.y-a.y,dd=b.d-a.d;
+  const dist=Math.hypot(dx,dy,dd),n=min(30,Math.ceil(5+dist*.87));
+  let point=a;
+  for(let i=1;i<=n;i++){
+   const f=i/n,d=a.d+dd*f,jitter=min(.085*dist,.019*(d+6))*(calm?.43:1);
+   const q=i===n?b:{x:a.x+dx*f+jitter*(random()-.5),y:a.y+dy*f+jitter*(random()-.5),d};
+   this.beam(point,q,0,12*scale,1,power);
+   if(i%7===4&&i+1<n){
+    const angle=random()*tau;
+    let twig=q;
+    for(let k=0;k<4;k++){
+     const step=(d+6)*.013;
+     const tip={x:twig.x+step*(cos(angle)+random()-.5),y:twig.y+step*(sin(angle)+random()-.5),d};
+     this.beam(twig,tip,0,4-k*.63,1,power*.71);twig=tip;
+    }
+   }
+   point=q;
+  }
+ }
+ update(g,fx,muzzle,calm){
+  this.used=0;
+  const origin={x:muzzle.x,y:muzzle.y,d:-muzzle.z};
+  for(const b of g.bolts){
+   this.beam(b.tail,b,.208,5.8,+b.arc,1);
+   this.beam(b,b,.32,8,+b.arc,.63);
+  }
+  if(g.phase==='fly'||g.phase==='boss'){
+   if(g.recoil>0)this.beam(origin,origin,.19+.49*g.recoil,0,+g.arc,(calm?.41:.85)*g.recoil);
+   if(fx.lit>0){
+    const power=min(1,fx.lit*1.8)*(calm?.69:1);
+    for(let i=0;i<fx.links.length;i++){
+     const b=fx.links[i];
+     let a=origin,nearest=Infinity;
+     for(let j=0;j<i;j++){
+      const p=fx.links[j],distance=(b.x-p.x)**2+(b.y-p.y)**2+(b.d-p.d)**2;
+      if(distance<nearest){a=p;nearest=distance}
+     }
+     this.discharge(a,b,(i?.78:1)*(.71+.36*fx.lit),power,calm);
+     this.beam(b,b,0,38*fx.lit+12,1,power*.8);
+    }
+   }
+  }
+  for(const p of fx.particles){
+   const life=1-p.age/p.life,tint=p.ink===colors.amber?0:p.ink===colors.blue?1:2;
+   if(p.blast){
+    this.beam(p,p,2.4*p.size*(1-life*.9),-1,tint,life*(calm?.45:.88));
+   }else{
+    const tail={x:p.x-p.vx*.034,y:p.y-p.vy*.034,d:p.d-(p.vz-5)*.034};
+    this.beam(tail,p,.082,1.6,tint,life);
+   }
+  }
+  this.mesh.visible=this.used>0;
+  this.mesh.geometry.instanceCount=this.used/this.data.stride;
+  if(this.used){
+   this.data.clearUpdateRanges();this.data.addUpdateRange(0,this.used);this.data.needsUpdate=true;
+  }
  }
 }
+window.ShotRenderer=ShotRenderer;
 function sight(c,a,r,col,rot=0){
  c.save();c.translate(a.x,a.y);c.rotate(rot);c.lineCap='butt';
  for(let j=0;j<4;j++){
@@ -80,7 +200,6 @@ class Effects{
   for(const l of this.letters)l.a+=dt;this.letters=this.letters.filter(l=>l.a<.66);
  }
  draw(c,g,w,calm){
-  const muzzle=w.muzzle,a=w.project(muzzle.x,muzzle.y,-muzzle.z),ink=g.arc?colors.blue:colors.amber;
   c.save();c.lineCap='round';c.lineJoin='round';
   for(const e of g.enemies){
    if(e.kind==='segment'&&e.armor&&!e.dead)sight(c,w.screen(e),max(12,w.screen(e).scale*e.r),'#ffc444',.785);
@@ -94,23 +213,6 @@ class Effects{
    const l=g.lock,aim=l?w.screen(l):w.project(g.p.x,g.p.y+.45,19);
    sight(c,aim,l?min(46,max(17,l.r*aim.scale*.92)):16,l?'#ffe57a':'#d4ffff',l?g.t*.56:0);
    c.fillStyle='white';c.fillRect(aim.x-1.7,aim.y-1.7,3.4,3.4);
-   if(g.recoil>0)flare(c,a.x,a.y,18+53*g.recoil,ink,calm?.46:.94);
-   if(this.lit>0){
-    const targets=this.links.map(e=>w.screen(e));
-    c.save();c.globalAlpha=min(1,this.lit*1.8)*(calm?.72:1);c.globalCompositeOperation='lighter';
-    for(let i=0;i<targets.length;i++){
-     const p=targets[i],origin=i===0?a:targets.slice(0,i).reduce((best,b)=>Math.hypot(b.x-p.x,b.y-p.y)<Math.hypot(best.x-p.x,best.y-p.y)?b:best);
-     zigzag(c,origin,p,(i?.7:1)*(.71+.36*this.lit),calm);
-     flare(c,p.x,p.y,38*this.lit+12,colors.blue,calm?.4:.88);
-    }
-    c.restore();
-   }
-  }
-  for(const b of g.bolts){
-   const p=w.screen(b),q=w.project(b.x,b.y,max(.9,b.d-3.8)),r=max(1.6,.064*p.scale);
-   c.save();c.globalCompositeOperation='lighter';
-   trace(c,[q,p],ink,5*r,.32);trace(c,[q,p],ink,2.1*r);trace(c,[q,p],'white',r);
-   flare(c,p.x,p.y,r*5,ink);c.restore();
   }
   for(const e of g.danger){
    const b=w.screen(e),r=b.scale*e.r;
@@ -124,17 +226,6 @@ class Effects{
     c.fillStyle='#fc2e1f';c.beginPath();c.arc(b.x,b.y,r*.94,0,tau);c.fill();
     arc(c,b.x,b.y,r,'#fff783',2.5);
     flare(c,b.x,b.y,r*2.9,colors.red);
-   }
-  }
-  for(const p of this.particles){
-   const b=w.screen(p),life=1-p.age/p.life;
-   if(p.blast){
-    const r=p.size*b.scale*(1-life*.9);
-    c.save();c.globalAlpha=life;
-    arc(c,b.x,b.y,r*1.45,p.ink,3*life);flare(c,b.x,b.y,r*2.4,p.ink,calm?.45:.94);
-    c.restore();
-   }else{
-    trace(c,[b,{x:b.x-p.vx*b.scale*.034,y:b.y-p.vy*b.scale*.034}],p.ink,max(1.4,b.scale*.085*life),life);
    }
   }
   for(const l of this.letters){

@@ -134,6 +134,7 @@ class Cabinet{
  }
  fly(){
   if(!this.world){this.world=new World($('world'),$('sky'));this.size()}
+  this.game.launch=this.world.launch;
   this.show('play');this.events();this.draw();
  }
  advance(skip){
@@ -285,7 +286,7 @@ class Cabinet{
  }
  draw(){
   const g=this.game,c=this.c;
-  this.world.render(g,this.calm,this.fx.lit);
+  this.world.render(g,this.calm,this.fx);
   c.clearRect(0,0,1280,720);this.fx.draw(c,g,this.world,this.calm);drawHUD(c,g,this.fx,this);
  }
  tick(now){
