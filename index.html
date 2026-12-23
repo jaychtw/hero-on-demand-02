@@ -1,4 +1,4 @@
-<!doctype html><body style="margin:0"><canvas id="w"></canvas><img id="sky" hidden src="assets/sky.webp">
+<!doctype html><body style="margin:0;overflow:hidden"><canvas id="w"></canvas><img id="sky" hidden ><script src="assets/sky.js"></script><script>sky.src=flightSky</script>
 <script src="vendor/three.min.js"></script><script src="src/flight.js"></script><script src="src/hero.js"></script><script src="src/scenery.js"></script><script src="src/creatures.js"></script><script src="src/world.js"></script>
 <script>
 window.onload=()=>{const g=new Flight(), world=new World(w,sky);
