@@ -1,0 +1,6 @@
+<!doctype html><body style="margin:0"><canvas id="w"></canvas><img id="sky" hidden src="assets/sky.webp">
+<script src="vendor/three.min.js"></script><script src="src/flight.js"></script><script src="src/hero.js"></script><script src="src/scenery.js"></script><script src="src/creatures.js"></script><script src="src/world.js"></script>
+<script>
+window.onload=()=>{const g=new Flight(), world=new World(w,sky);
+ window.go=(zone)=>{g.enter(zone); if(zone===4)g.guardian();for(let i=0;i<(zone===4?174:60);i++)g.step(1/60);world.render(g,false,0);return world.gl.info.render.triangles};go(1)}
+</script>

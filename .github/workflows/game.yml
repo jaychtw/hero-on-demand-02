@@ -1,0 +1,27 @@
+name: Flight checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  flight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node --test tests/simulation.cjs
+      - name: Render reference frames
+        run: node tests/browser.cjs
+        env:
+          CAPTURE_DIR: captures
+          PREVIEW_FRAMES: yes
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: game-frames
+          path: captures/*.jpg
+          retention-days: 5
