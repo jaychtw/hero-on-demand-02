@@ -119,7 +119,7 @@ async function main() {
           const x=Math.round(aim.x)+offset,y=Math.round(aim.y);
           const color=new Uint8Array(4);
           gl.readPixels(x,719-y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,color);
-          return [...color,...c.c.getImageData(x,y,1,1).data];
+          return [...color];
         };
         const before=[sample(0),sample(-96)];
         g.bolts=[{x:v.x+3,y:v.y,d:depth,tail:{x:v.x-3,y:v.y,d:depth},arc:false}];

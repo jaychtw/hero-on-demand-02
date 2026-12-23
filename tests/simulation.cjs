@@ -153,3 +153,41 @@ test('Manual flight responds to the pilot during extraction and auto-flight foll
     if(!manual) assert.deepEqual(left.p,right.p);
   }
 });
+
+// Exercise the actual rig without constructing a WebGL context.
+test('K banks both ways, turns back into the lane, and fires from his moving blaster', () => {
+  const THREE=require('../vendor/three.min.js');
+  const win=globalThis.window;
+  globalThis.window={THREE};
+  try{
+    require('../src/hero.js');
+    require('../src/world.js');
+    const hero=window.createHero(),head=hero.root.getObjectByName('Head');
+    const rig={hero,muzzle:new THREE.Vector3(),pose:window.World.prototype.pose};
+    for(const dir of [-1,1]){
+      const g=new Flight();
+      g.p.x=dir*1.5;g.p.vx=dir*8.25;
+      g.launch=game=>{
+        rig.pose(game,true);
+        return {x:rig.muzzle.x,y:rig.muzzle.y,d:-rig.muzzle.z};
+      };
+      g.step(dt,{x:dir,fire:true});
+      rig.pose(g);
+      const b=g.bolts[0],p=new THREE.Vector3();
+      assert.ok((head.getWorldPosition(p).x-g.p.x)*dir>.25,'Pilot leans into the turn');
+      assert.ok(rig.muzzle.distanceTo(p.set(b.x,b.y,-b.d))<1e-6);
+      assert.deepEqual(b.tail,{x:b.x,y:b.y,d:b.d});
+      const start={...b.tail};
+      g.step(dt,{x:-dir});
+      assert.deepEqual(b.tail,start,'A strafe must not drag a fired bolt');
+      assert.ok(b.d>start.d);
+      g.p.x=dir*5.25;g.p.vx=dir*8.25;g.lock=null;
+      rig.pose(g);
+      const gaze=p.set(0,0,-1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
+      assert.ok(gaze.x*dir<-.3 && gaze.z<0,'Pilot looks down the lane at the boundary');
+    }
+  }finally{
+    if(win===undefined)delete globalThis.window;
+    else globalThis.window=win;
+  }
+});
