@@ -105,10 +105,37 @@ async function main() {
     await button('start');
     await read('window.requestAnimationFrame=()=>0;cabinet.act("start");cabinet.act("skip");true');
     await wait(350);
+      // Place a known tracer across K in projection but several metres behind
+      // his back. It must change pixels beside him, never pixels on his coat.
+      const depth=await read(`(()=>{
+        const c=cabinet,w=c.world,g=c.game=new Flight();
+        c.fx=new Effects();g.enemies=[];w.resize(1280);
+        const reflect=w.reflecting;w.reflecting=false;c.draw();
+        const v=w.hero.root.getObjectByName('Torso').localToWorld(new THREE.Vector3(0,.32,0));
+        const aim=w.project(v.x,v.y,-v.z),eye=w.cam.position,depth=6;
+        const k=(eye.z+depth)/(eye.z-v.z);v.sub(eye).multiplyScalar(k).add(eye);
+        const gl=w.gl.getContext();
+        const sample=(offset)=>{
+          const x=Math.round(aim.x)+offset,y=Math.round(aim.y);
+          const color=new Uint8Array(4);
+          gl.readPixels(x,719-y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,color);
+          return [...color,...c.c.getImageData(x,y,1,1).data];
+        };
+        const before=[sample(0),sample(-96)];
+        g.bolts=[{x:v.x+3,y:v.y,d:depth,tail:{x:v.x-3,y:v.y,d:depth},arc:false}];
+        c.draw();
+        const after=[sample(0),sample(-96)];
+        w.reflecting=reflect;
+        return {before,after};
+      })()`);
+      assert.deepEqual(depth.before[0],depth.after[0],'Tracer drew on K');
+      assert.notDeepEqual(depth.before[1],depth.after[1],'Tracer missing beside K');
+      console.log('OK: the coat occludes the center of a visible tracer');
+      
     for(const [name,x,vx,vy,zone] of [
-      ['straight',-1.45,0,0,1],['left',-2,-8.25,0,1],['right',2,8.25,0,1],
-      ['rightedge',5.25,8.25,0,1],['leftedge',-5.25,-8.25,0,1],
-      ['idleRight',4.98,0,0,1],['chain',1.5,6,0,3],['cross',.2,4,0,1],['climb',1,4,5,1],
+      ['midright',3.9,0,0,1],['left',-2,-8.25,0,1],['right',2,8.25,0,1],
+      ['rightedge',5.25,8.25,0,1],['return',4.95,-8.25,0,1],
+      ['aimRight',5.25,0,0,3],['chain',1.5,6,0,3],['extreme',-4.95,8.25,0,1],['wait',3,0,0,1],
       ['portrait',-1.45,0,0,1]
     ]){
       let q=await read(`(()=>{

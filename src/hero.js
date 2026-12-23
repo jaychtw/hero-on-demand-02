@@ -12,7 +12,7 @@ const wool=0x192948, coat=0x24395d, edge=0x4b6386, piping=0x8092b0,
   flesh=0xc47a4b, light=0xe29c68, blue=0x49caff;
 window.createHero=function createHero(){
   const root=bone(), rig=bone(root), torso=bone(rig), head=bone(torso,0,.876,0);
-  root.name='K';
+  root.name='K';torso.name='Torso';head.name='Head';
   const paints=[
     new T.MeshStandardMaterial({roughness:.61,metalness:.025}),
     new T.MeshStandardMaterial({roughness:.27,metalness:.62}),
@@ -195,26 +195,37 @@ window.createHero=function createHero(){
   loft(head,flesh,[[-.015,.016,.024,0,-.148],[.003,.018,.026,0,-.159],[.067,.01,.01,0,-.137]]);
   line(head,0x803c25,.004,[[-.036,-.045,-.142],[.003,-.048,-.15],[.037,-.044,-.142]]);
   // Hair is built in swept, tapered locks. Only the fringe reaches the brow.
-  loft(head,0x110f1b,[[-.024,.088,.063,0,.074],[.015,.129,.102,0,.052],
+  loft(head,0x110f1b,[[-.051,.078,.049,0,.076],[-.014,.116,.076,0,.066],[.015,.129,.102,0,.052],
     [.06,.146,.143,0,.018],[.113,.154,.16],[.164,.134,.155],[.203,.096,.115],[.214,.002,.002]],3,24);
   for(const s of [-1,1]){
     for(let i=0;i<10;i++){
-      const a=i*.17,d=cos(a),z=sin(a),h=.068+.036*sin(i*2.56)+.041*d-.021*z;
+      const a=i*.17,d=cos(a),z=sin(a),h=.048+.018*sin(i*2.56)+.055*d-.008*z;
       const pts=[[s*.075*d,.18,.085*z-.05,.036],
         [s*.119*d,.143,.145*z-.018,.052,.04],
         [s*.128*d,.094,.148*z+.012,.046,.033],
-        [s*.12*d,.049+.03*d,.141*z+.015,.027,.025],
-        [s*(.12*d+.016),.016+.023*d,.141*z+.053,.018,.014],
-        [s*(.122*d+.021+.011*cos(i*4)),h-.066-.053*z,.135*z+.074,.001]];
+        [s*.12*d,.049+.03*d,.141*z+.024,.032,.025],
+        [s*(.12*d+.009),.016+.023*d,.136*z+.041,.025,.02],
+        [s*(.11*d+.013+.015*cos(i*4)),h-.066-.035*z,.109*z+.05,.001]];
       sweep(head,[0x171625,0x211d2a,0x151625,0x241f2e][i%4],pts,3,8,V(s*z,0,-d));
     }
+  }
+  // Overlap the lower locks with a staggered, wind-swept layer. Taper
+  // toward the collar instead of terminating the hair in a circular rim.
+  for(let i=0;i<17;i++){
+    const a=.21+i*.17,u=cos(a),z=sin(a),wave=sin(3.8*i);
+    const tuft=[[.107*u,.174,.109*z,.037,.03],
+      [.152*u,.129,.16*z,.035,.024],
+      [.153*u-.012,.087+.015*wave,.162*z+.021,.035,.025],
+      [.145*u-.017,.049+.022*wave+.034*abs(u),.163*z+.029,.024,.021],
+      [.134*u-.023+.009*wave,.002+.021*wave+.062*abs(u),.159*z+.043+.008*wave,.001]];
+    sweep(head,[0x1a1820,0x231d27,0x2a2430,0x191622][i%4],tuft,3,9,V(z,0,-u));
   }
   for(let i=0;i<13;i++){
     const u=(i-6)/6,x=.138*u,h=.238-.1*u*u+.019*sin(i*6.87),d=.16-.07*u*u;
     const pts=[[x*.6,.103,-.111,.031],[x*.79,.145+.022*sin(i),-.123,.036],
       [x-.015,h-.014,-.078,.036],[x-.023,h,.002,.037,.034],
       [x-.02,h-.022,d*.52,.036,.028],[x,h-.059,d*.84,.024,.018],
-      [x+.026+.043*sin(i*2.7),h-.072+.059*cos(i*3.9),d+.057,.001]];
+      [x+.008+.034*sin(i*2.7),h-.093+.04*cos(i*3.9),d+.069,.001]];
     sweep(head,[0x302530,0x181622,0x241d28,0x151524][i%4],pts,3,9);
     // A few wind-swept strands catch the cool light of the sky.
     if(i%2)sweep(head,0x494050,[[x-.037,h+.016,-.043,.001],
@@ -441,15 +452,17 @@ window.createHero=function createHero(){
   function update(t,bank=0,pitch=0,recoil=0,damage=0,arc=false,victory=false,target=null,launchOnly=false) {
     const r=clamp(recoil,0,1), hit=clamp(damage,0,1), idle=sin(t*3.8);
     const x=root.position.x,lane=clamp(x/4.5,-1,1);
-    const turn=bank*(1-T.MathUtils.smoothstep(Math.sign(bank)*x,3.5,5.25));
+    const turn=bank*(1-T.MathUtils.smoothstep(Math.sign(bank)*x,2.75,5.25));
     const roll=.51*turn-.32*lane*(1-abs(turn));
-    const yaw=.39*lane-.35*turn;
+    const yaw=.39*lane*(1-.54*abs(turn))-.35*turn;
     rig.rotation.set(-.10+.14*pitch+hit*.091,yaw,-roll+hit*.118*sin(38*t),'YXZ');
     rig.position.y=.019*idle;
     torso.rotation.set(-.275+.022*idle+.11*pitch+.028*r,.08+.14*lane+.092*turn,-.05*turn,'YXZ');
     const look=target?clamp(Math.atan2(x-target.x,target.d),-.45,.45):0;
-    head.rotation.set(.235-.22*pitch,.31*lane-.26*turn+.43*look-.07+.026*sin(2.5*t),.61*roll);
-    gunArm.rotation.set(.277+.086*r+(victory?.73:0),.01+.12*turn+.12*lane,.11+.024*idle+.65*roll);
+    head.rotation.set(.275-.22*pitch,.31*lane*(1-.45*abs(turn))-.26*turn+.43*look-.07+.026*sin(2.5*t),.61*roll);
+    const reach=T.MathUtils.smoothstep(x-.84*turn,1.75,4.45);
+    gunArm.rotation.set(.277+.086*r+(victory?.73:0)+.20*reach,
+      .01+.12*turn+.12*lane+1.04*reach,.11+.024*idle+.65*roll);
     gunArm.position.z=.058*r;
     // Solve the grip in world space so banking does not point the barrel
     // toward the scenery. Compute it for the exact fixed step that fires.
